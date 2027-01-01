@@ -4,32 +4,104 @@ An open-source, self-hosted, mobile-first Progressive Web App (PWA) for tracking
 
 > Every rep, macro, run, weigh-in, and excuse — recorded locally on your own deterministic SQLite ledger, with a local Ollama AI coach on top.
 
-## Core Principles
+## Quick Start (3 Commands)
 
-- **Local-First & Private:** All personal data lives in a single git-ignored SQLite file (`data/fitness.db`). Run locally on your laptop (`APP_PROFILE=local`) or self-host on an always-on home server / Mac mini (`APP_PROFILE=server`) over private HTTPS via Tailscale.
-- **Deterministic Math, Local AI Parsing:** BMR/TDEE (Mifflin-St Jeor), macros, caffeine caps, 7-day rolling averages, streaks, skip counts, rest timers, and set volume are computed deterministically in Python/SQLite. Local **Ollama** (`OLLAMA_BASE_URL`) is used strictly for structured natural-language check-in parsing, meal swaps, and coaching Q&A (with a `MOCK_OLLAMA=true` mode for zero-LLM testing).
-- **Zero Hardcoded Personal Data:** Ships with a first-run `/setup` wizard and CLI initializer (`scripts/init_db.py`) so anyone can clone, configure their own stats/split/staple foods in under 2 minutes, or explore with `--demo`.
-- **No Silent Skips:** Skipping a daily habit, workout, or exercise requires picking a category and logging a real reason — powering streaks, excuse breakdowns, and "Reality Check" accountability banners.
+```bash
+# 1. Clone and install dependencies
+git clone https://github.com/dchan331/ironledger.git && cd ironledger
+python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
 
-## Tech Stack
+# 2. Configure environment (defaults to local laptop profile)
+cp .env.example .env
 
-- **Backend:** Python 3.11+, FastAPI, Uvicorn, SQLite (WAL mode), Pydantic
-- **Frontend:** Mobile-first PWA (HTML + Tailwind CSS + Alpine.js served directly by FastAPI — zero build step)
-- **Local AI:** Ollama REST API with Pydantic JSON schema structured outputs (`CheckInExtraction`)
-- **Self-Hosting:** macOS `launchd` / Linux `systemd` + `tailscale serve`
+# 3. Start the app and open the First-Run Setup Wizard
+uvicorn backend.main:app --reload
+```
 
-## Milestone Roadmap
+Open **`http://127.0.0.1:8000`** — IronLedger automatically creates the SQLite schema and redirects you to **`/setup`** to personalize your biometrics, Mifflin-St Jeor BMR/TDEE targets, workout split, baseline lifts, and staple foods in under 2 minutes.
 
-Development is structured into small, narrative-focused PRs (see [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md) for the full specification):
+---
 
-- [ ] **PR #1:** Project scaffold, `.env` profile switch (`local` vs. `server`), and `/api/health`
-- [ ] **PR #2:** SQLite schema & First-Run Initialization (`scripts/init_db.py` + `/setup` wizard with Mifflin-St Jeor BMR/TDEE calculator and baseline lifts)
-- [ ] **PR #3:** Daily checklist & accountability / "no silent skips" enforcement (required reason + streak & Reality Check banner)
-- [ ] **PR #4:** Workout logger with per-set weight/rep inputs, `BW` toggle, and one-off exercise swaps
-- [ ] **PR #5:** Treadmill & cardio logger (Zone 2 steady-state & sprint intervals)
-- [ ] **PR #6:** Natural-language check-in parser via Ollama structured outputs + Confirm/Tweak card
-- [ ] **PR #7:** Food memory (`known_items`) & 7-day rolling weight trend dashboard
-- [ ] **PR #8:** Home server deployment configs (`launchd` / `systemd` + Tailscale HTTPS setup)
+## Demo Mode (Zero Ollama Required)
+
+Want to preview 14 days of weigh-ins, lifting logs, treadmill sessions, meals, charts, and the Reality Check accountability banner immediately without installing Ollama?
+
+```bash
+python scripts/init_db.py --demo
+MOCK_OLLAMA=true uvicorn backend.main:app --reload
+```
+
+Other CLI initialization modes:
+- `python scripts/init_db.py` — interactive terminal setup
+- `python scripts/init_db.py --config config.yaml` — headless seed from a git-ignored YAML file (modeled after `config.example.yaml`)
+- `python scripts/init_db.py --reset` — backs up and wipes `data/fitness.db` cleanly
+
+---
+
+## Core Features
+
+- **Zero Hardcoded Personal Data:** Clean JSON presets in `presets/` (`upper_lower_4day`, `ppl`, `full_body`, `default_foods`, `default_checklist`) paired with a deterministic Mifflin-St Jeor calculator.
+- **No Silent Skips Accountability:** Marking any checklist habit, workout, or exercise as skipped requires an excuse category + ≥5-character reason (enforced in UI, API, and SQLite `CHECK` constraint), powering all-done streaks, End-of-Day Closeout, and blunt **Reality Check** banners.
+- **Per-Set Lifting Logger:** Automatically pre-fills working weight & reps from your most recent completed set (falling back to `baseline_lifts`), with `-5`/`+5` buttons, a first-class `BW` toggle, built-in rest timer, and skip-free one-off **Swap Exercise**.
+- **Treadmill & Cardio Logger:** Dedicated Zone 2 steady-state and HIIT sprint interval forms (speed, incline, duration, rounds, work/rest, avg HR) with automatic pace/distance math and last-session pre-fill.
+- **Natural-Language Check-In Parser:** Saves raw text to `journal_entries` *before* calling local Ollama with Pydantic `CheckInExtraction` JSON-schema structured outputs, rendering an editable **Confirm / Tweak Card** before committing to SQLite.
+- **7-Day Rolling Weight Trends & Local Coach:** Raw weigh-ins + 7-day rolling average SVG chart, automatic plateau detection, editable `known_items` food memory, and **Ask My Coach** (`/api/ask`) grounded in your last 21 days of SQLite data.
+
+---
+
+## Self-Hosting & Scale-Up (Mac mini / Linux + Tailscale HTTPS)
+
+Moving IronLedger from your laptop to an always-on home server is a config-only `.env` change:
+
+```env
+APP_PROFILE=macmini   # or "server" — scales default Ollama model to qwen3.5:9b & 30m keep-alive
+OLLAMA_MODEL=qwen3.5:9b
+OLLAMA_KEEP_ALIVE=30m
+```
+
+### Option A: macOS Mac mini (`launchd`)
+1. Edit paths in [`deploy/com.fitness.tracker.plist`](deploy/com.fitness.tracker.plist) to match your Mac mini checkout path.
+2. Install and start the agent:
+   ```bash
+   cp deploy/com.fitness.tracker.plist ~/Library/LaunchAgents/
+   launchctl load -w ~/Library/LaunchAgents/com.fitness.tracker.plist
+   ```
+
+### Option B: Linux Home Server (`systemd`)
+1. Edit user & paths in [`deploy/fitness-tracker.service`](deploy/fitness-tracker.service).
+2. Enable and start the service:
+   ```bash
+   sudo cp deploy/fitness-tracker.service /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now fitness-tracker
+   ```
+
+### Private HTTPS on Your Phone via Tailscale
+Expose IronLedger strictly inside your private tailnet (zero public ports opened) and add it to your iOS/Android Home Screen as a standalone PWA:
+
+```bash
+tailscale serve --bg https / http://127.0.0.1:8000
+```
+
+---
+
+## Running Tests
+
+```bash
+.venv/bin/pytest -v
+```
+
+## Milestone History
+
+- [x] **PR #1:** Project scaffold, `.env` profile switch (`local` vs. `server`/`macmini`), and `/api/health`
+- [x] **PR #2:** SQLite 16-table WAL schema, starter presets, and Mifflin-St Jeor BMR/TDEE calculator
+- [x] **PR #3:** First-Run Initialization (`scripts/init_db.py`, `/api/setup/*`, and 5-step mobile `/setup` wizard)
+- [x] **PR #4:** Daily checklist, "No Silent Skips" enforcement, Reality Check banner, and Today PWA tab
+- [x] **PR #5:** Workout logger with per-set weight/rep inputs, `BW` toggle, rest timer, and one-off exercise swaps
+- [x] **PR #6:** Treadmill & cardio logger (Zone 2 steady-state & HIIT sprint intervals)
+- [x] **PR #7:** Natural-language check-in parser via Ollama structured outputs + Confirm/Tweak card
+- [x] **PR #8:** Food memory (`known_items`), 7-day rolling weight trends, and 21-day grounded local AI coach
+- [x] **PR #9:** Mac mini `launchd` / Linux `systemd` templates, PWA icons, and Tailscale HTTPS documentation
 
 ## License
 

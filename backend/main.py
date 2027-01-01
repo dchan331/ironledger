@@ -76,6 +76,10 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     async def manifest() -> FileResponse:
         return FileResponse(FRONTEND_DIR / "manifest.json", media_type="application/manifest+json")
 
+    @app.get("/icon.svg")
+    async def icon_svg() -> FileResponse:
+        return FileResponse(FRONTEND_DIR / "icon.svg", media_type="image/svg+xml")
+
     @app.get("/", response_model=None)
     async def root(settings: Settings = Depends(get_settings)):
         if not is_db_initialized(settings.db_path):
