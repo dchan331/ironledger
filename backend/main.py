@@ -7,9 +7,13 @@ from typing import AsyncIterator
 
 import httpx
 from fastapi import Depends, FastAPI
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 from backend.config import Settings, get_settings
 from backend.db import init_schema
+from backend.routers.setup import router as setup_router
+
+FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
 
 def is_db_initialized(db_path: str) -> bool:
@@ -55,6 +59,21 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     )
     if settings_override is not None:
         app.dependency_overrides[get_settings] = lambda: settings_override
+
+    app.include_router(setup_router)
+
+    @app.get("/", response_model=None)
+    async def root(settings: Settings = Depends(get_settings)):
+        if not is_db_initialized(settings.db_path):
+            return RedirectResponse(url="/setup", status_code=302)
+        index_file = FRONTEND_DIR / "index.html"
+        if index_file.is_file():
+            return FileResponse(index_file)
+        return HTMLResponse("<h1>IronLedger Initialized</h1><p><a href='/setup'>Re-run Setup</a></p>")
+
+    @app.get("/setup")
+    async def setup_page() -> FileResponse:
+        return FileResponse(FRONTEND_DIR / "setup.html")
 
     @app.get("/api/health")
     async def health(settings: Settings = Depends(get_settings)) -> dict:

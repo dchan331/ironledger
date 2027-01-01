@@ -1,0 +1,48 @@
+# Copy to config.yaml (git-ignored) and run:
+#   python scripts/init_db.py --config config.yaml
+display_name: "Alex"
+sex: "male"                 # male | female | unspecified
+age: 30
+height_cm: 175.26           # 5'9" = 175.26 cm
+start_weight_lbs: 173.0
+goal_weight_lbs: 165.0
+activity_level: "moderately_active"   # sedentary | lightly_active | moderately_active | very_active
+unit_system: "imperial"     # imperial | metric
+goal_type: "cut"            # cut | maintain | lean_bulk | custom
+training_timing: "morning_fasted"     # morning_fasted | fed_later
+split_preset: "upper_lower_4day"      # upper_lower_4day | ppl_6day | full_body_3day | blank
+
+# Optional: omit `targets` to auto-calculate via Mifflin-St Jeor
+targets:
+  calories: 2050
+  protein_g: 155
+  carbs_g: 195
+  fat_g: 65
+  caffeine_cap_mg: 400
+  water_target_oz: 80
+
+# Optional baseline lifts so Day 1 never starts at 0 lbs
+baseline_lifts:
+  - exercise_name: "Incline DB/BB Bench"
+    working_weight_lbs: 135
+    working_reps: 8
+    is_bodyweight: false
+  - exercise_name: "Pull-Ups / Lat Pulldown"
+    working_reps: 8
+    is_bodyweight: true
+  - exercise_name: "Barbell / Goblet Squat"
+    working_weight_lbs: 185
+    working_reps: 8
+    is_bodyweight: false
+  - exercise_name: "Deadlift"
+    working_weight_lbs: 245
+    working_reps: 5
+    is_bodyweight: false
+
+baseline_cardio:
+  zone2_speed: 5.5
+  zone2_incline_pct: 1.5
+  zone2_duration_min: 40
+  sprint_speed: 9.5
+  sprint_incline_pct: 1.0
+  sprint_duration_min: 22
