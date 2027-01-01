@@ -54,6 +54,7 @@ def test_health_endpoint_uninitialized_mock_ollama(tmp_path: Path) -> None:
         "ollama_keep_alive": "2m",
         "ollama_reachable": False,
         "mock_ollama": True,
+        "telegram_configured": False,
         "db_path": str(db_file),
         "initialized": False,
     }
