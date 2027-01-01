@@ -418,15 +418,6 @@ def get_today(
                             (ref_iso, key, item["item_label"], status, now_iso),
                         )
 
-            hint: Optional[str] = None
-            if key == "within_calories" and targets_dict:
-                diff = targets_dict["calories"] - totals["calories"]
-                hint = (
-                    f"{totals['calories']} / {targets_dict['calories']} kcal · on track"
-                    if diff >= 0
-                    else f"Over cap by {abs(diff)} kcal"
-                )
-
             checklist.append(
                 {
                     "item_key": key,
@@ -435,7 +426,6 @@ def get_today(
                     "auto_completed": auto_completed,
                     "auto_reason": auto_reason,
                     "is_weekly": key == "morning_weighin",
-                    "hint": hint,
                     "updated_at": log_entry["updated_at"] if log_entry else None,
                 }
             )
