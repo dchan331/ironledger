@@ -102,6 +102,11 @@ tailscale serve --bg https / http://127.0.0.1:8000
 - [x] **PR #7:** Natural-language check-in parser via Ollama structured outputs + Confirm/Tweak card
 - [x] **PR #8:** Food memory (`known_items`), 7-day rolling weight trends, and 21-day grounded local AI coach
 - [x] **PR #9:** Mac mini `launchd` / Linux `systemd` templates, PWA icons, and Tailscale HTTPS documentation
+- [x] **PR #10:** Auto-complete implied checklist items & configurable weekly weigh-in reminder day
+- [x] **PR #11–#13:** Streamlined UX (removed Food Memory and redundant calorie/protein checkboxes)
+
+### Planned Next
+- **Meal Plan Tab:** Pre-calculated daily meal plan with automatic macro totals, an edit pane for ad-hoc add-ons, and nutrition label photo scanning via local vision Ollama models.
 
 ## License
 

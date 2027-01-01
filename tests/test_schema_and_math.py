@@ -112,4 +112,4 @@ def test_presets_files_are_valid_json() -> None:
         assert len(data["days"]) == 7
 
     checklist = json.loads((presets_dir / "default_checklist.json").read_text())
-    assert len(checklist) == 5
+    assert len(checklist) == 4

@@ -2,6 +2,5 @@
   { "item_key": "wake_water", "item_label": "16-20 oz Water on wake", "sort_order": 1 },
   { "item_key": "morning_workout", "item_label": "Morning Workout", "sort_order": 2 },
   { "item_key": "post_workout_protein", "item_label": "Post-Workout Protein Shake", "sort_order": 3 },
-  { "item_key": "hit_protein", "item_label": "Hit Protein Target", "sort_order": 4 },
-  { "item_key": "morning_weighin", "item_label": "Logged Morning Weigh-In", "sort_order": 5 }
+  { "item_key": "morning_weighin", "item_label": "Logged Morning Weigh-In", "sort_order": 4 }
 ]

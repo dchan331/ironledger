@@ -124,14 +124,7 @@ def evaluate_implied_checklist(
             "reason": f"Auto · {post_protein['description']}",
         }
 
-    # 4. Hit Protein Target: implied done when today's protein meets/exceeds target
-    if targets and targets.get("protein_g") and totals.get("protein_g", 0) >= targets["protein_g"]:
-        implied["hit_protein"] = {
-            "status": "done",
-            "reason": f"Auto · {totals['protein_g']}g / {targets['protein_g']}g",
-        }
-
-    # 5. Wake Water: implied done when >=16 oz water logged today
+    # 4. Wake Water: implied done when >=16 oz water logged today
     if totals.get("water_oz", 0) >= 16:
         implied["wake_water"] = {
             "status": "done",
