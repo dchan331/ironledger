@@ -2,11 +2,15 @@
 .env
 config.yaml
 
-# Local SQLite database files
+# Local SQLite database files (single-user and per-user tenant DBs)
 data/*.db
 data/*.db-wal
 data/*.db-shm
 data/*.db-journal
+data/**/*.db
+data/**/*.db-wal
+data/**/*.db-shm
+data/**/*.db-journal
 
 # Python
 .venv/

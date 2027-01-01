@@ -10,10 +10,11 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from backend.config import Settings, get_settings
+from backend.config import Settings
 from backend.db import db_session
 from backend.llm import ask_local_coach
 from backend.routers.accountability import compute_accountability
+from backend.users import get_active_settings
 
 router = APIRouter(prefix="/api", tags=["trends"])
 
@@ -131,7 +132,7 @@ def compute_weight_trends(
 @router.post("/weighin")
 def log_weighin(
     req: WeighInRequest,
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_active_settings),
 ) -> dict[str, Any]:
     target_iso = req.date or date.today().isoformat()
     with db_session(settings.db_path) as conn:
@@ -146,7 +147,7 @@ def log_weighin(
 @router.get("/trends")
 def get_trends(
     days: int = Query(30, ge=7, le=365),
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_active_settings),
 ) -> dict[str, Any]:
     with db_session(settings.db_path) as conn:
         return compute_weight_trends(conn, days=days)
@@ -155,7 +156,7 @@ def get_trends(
 @router.post("/ask")
 async def ask_coach(
     req: AskCoachRequest,
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_active_settings),
 ) -> dict[str, Any]:
     """Ground Q&A coaching in user_profile, baseline_lifts, and the last 21 days of SQLite data."""
     today = date.today()

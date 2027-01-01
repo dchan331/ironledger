@@ -9,9 +9,10 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.config import Settings, get_settings
+from backend.config import Settings
 from backend.db import db_session
 from backend.llm import CheckInExtraction, parse_checkin_text
+from backend.users import get_active_settings
 
 router = APIRouter(prefix="/api/checkin", tags=["checkin"])
 
@@ -30,7 +31,7 @@ class CheckInCommitRequest(BaseModel):
 @router.post("/parse")
 async def parse_checkin(
     req: CheckInParseRequest,
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_active_settings),
 ) -> dict[str, Any]:
     """Save raw journal entry BEFORE calling Ollama, returning an uncommitted draft."""
     target_iso = req.date or date.today().isoformat()
@@ -75,7 +76,7 @@ async def parse_checkin(
 @router.post("/commit")
 def commit_checkin(
     req: CheckInCommitRequest,
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_active_settings),
 ) -> dict[str, Any]:
     """Write user-confirmed/edited draft items atomically into child SQLite tables."""
     target_iso = req.date or date.today().isoformat()

@@ -26,11 +26,13 @@
         <h1 class="text-lg font-bold leading-tight mt-0.5"
           x-text="todayData.profile?.display_name ? `Let's work, ${todayData.profile.display_name}` : 'Daily Ledger'"></h1>
       </div>
-      <div class="flex items-center gap-2">
-        <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-950 border border-emerald-700 text-emerald-300"
-          x-text="`${todayData.streak_days || 0}d streak`"></span>
+      <div class="flex items-center gap-1.5">
+        <span class="text-xs font-semibold px-2 py-1 rounded-full bg-emerald-950 border border-emerald-700 text-emerald-300"
+          x-text="`${todayData.streak_days || 0}d`"></span>
+        <a href="/users" title="Switch or Add User"
+          class="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white text-xs font-medium">Users</a>
         <a href="/setup" title="Settings & Setup"
-          class="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-100 text-xs">Setup</a>
+          class="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-100 text-xs">Setup</a>
       </div>
     </header>
 

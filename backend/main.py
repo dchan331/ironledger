@@ -18,8 +18,10 @@ from backend.routers.checkin import router as checkin_router
 from backend.routers.meal_plan import nutrition_router, router as meal_plan_router
 from backend.routers.setup import router as setup_router
 from backend.routers.trends import router as trends_router
+from backend.routers.users import router as users_router
 from backend.routers.workouts import router as workouts_router
 from backend.telegram_bot import TelegramBotRunner
+from backend.users import ensure_default_user_migrated, get_active_settings
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
@@ -57,6 +59,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         active = settings_override or get_settings()
         init_schema(active.db_path)
+        ensure_default_user_migrated(active)
         bot_task: asyncio.Task[None] | None = None
         if active.telegram_bot_token and settings_override is None:
             runner = TelegramBotRunner(active)
@@ -81,6 +84,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         app.dependency_overrides[get_settings] = lambda: settings_override
 
     app.include_router(setup_router)
+    app.include_router(users_router)
     app.include_router(accountability_router)
     app.include_router(workouts_router)
     app.include_router(cardio_router)
@@ -98,7 +102,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         return FileResponse(FRONTEND_DIR / "icon.svg", media_type="image/svg+xml")
 
     @app.get("/", response_model=None)
-    async def root(settings: Settings = Depends(get_settings)):
+    async def root(settings: Settings = Depends(get_active_settings)):
         if not is_db_initialized(settings.db_path):
             return RedirectResponse(url="/setup", status_code=302)
         index_file = FRONTEND_DIR / "index.html"
@@ -109,6 +113,10 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     @app.get("/setup")
     async def setup_page() -> FileResponse:
         return FileResponse(FRONTEND_DIR / "setup.html")
+
+    @app.get("/users")
+    async def users_page() -> FileResponse:
+        return FileResponse(FRONTEND_DIR / "users.html")
 
     @app.get("/api/health")
     async def health(settings: Settings = Depends(get_settings)) -> dict:

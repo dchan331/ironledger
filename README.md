@@ -83,6 +83,12 @@ Expose IronLedger strictly inside your private tailnet (zero public ports opened
 tailscale serve --bg https / http://127.0.0.1:8000
 ```
 
+### Multi-User Support (iPhone + Android Sharing One Home Server)
+IronLedger uses a **SQLite-per-user** registry (`data/users_registry.db` + isolated `data/users/<slug>.db` files) so household members can share one Mac mini / home server with zero data overlap:
+1. Open **`/users`** (or tap **Users** in the top bar) on a new phone and tap **+ Onboard New User** (`/setup?mode=new`).
+2. Finishing setup binds that phone's browser cookie strictly to the new profile.
+3. Each user can paste their own Telegram Chat ID (from messaging the bot `/start`) in **`/users`** or Setup Step 5 — the same Telegram bot automatically routes messages, `/mealplan`, `/finalize`, label photos, and weekly reminders to each person's own isolated database.
+
 ### Two-Way Telegram Bot (Notifications, Meal Plan Discussion & Label Photos)
 1. Open Telegram, message **`@BotFather`** → `/newbot`, and copy your bot token into `.env` as `TELEGRAM_BOT_TOKEN=...`.
 2. Start IronLedger and send `/start` to your new bot — it replies with your personal chat ID.
@@ -113,6 +119,7 @@ tailscale serve --bg https / http://127.0.0.1:8000
 - [x] **PR #14:** Meal Plan tab, 1-tap logging, Edit/Add-On pane, and weekly Meal Plan Day in `/setup`
 - [x] **PR #15:** Nutrition Facts photo scanner via local vision Ollama + serving multiplier
 - [x] **PR #16:** Two-way Telegram bot (interactive `/mealplan` swaps → `/finalize`, label photos, and weekly reminders)
+- [x] **PR #17:** Multi-user onboarding (SQLite-per-user registry, `/users` profile switcher, and per-user Telegram routing)
 
 ### Planned Next
 - **Auto-Generated Weekly Grocery List:** Derive a consolidated shopping list directly from your finalized Meal Plan.
