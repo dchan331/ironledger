@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 from backend.config import Settings, get_settings
 from backend.db import init_schema
+from backend.routers.accountability import router as accountability_router
 from backend.routers.setup import router as setup_router
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
@@ -61,6 +62,11 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         app.dependency_overrides[get_settings] = lambda: settings_override
 
     app.include_router(setup_router)
+    app.include_router(accountability_router)
+
+    @app.get("/manifest.json")
+    async def manifest() -> FileResponse:
+        return FileResponse(FRONTEND_DIR / "manifest.json", media_type="application/manifest+json")
 
     @app.get("/", response_model=None)
     async def root(settings: Settings = Depends(get_settings)):

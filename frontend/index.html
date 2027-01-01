@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#10b981" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>IronLedger</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased pb-24">
+  <div x-data="ironLedgerApp()" x-init="init()" class="max-w-lg mx-auto px-4 pt-4">
+    <!-- Top Bar -->
+    <header class="flex items-center justify-between mb-4">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-bold uppercase tracking-widest text-emerald-400">IronLedger</span>
+          <span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300"
+            x-text="todayData.date || ''"></span>
+        </div>
+        <h1 class="text-lg font-bold leading-tight mt-0.5"
+          x-text="todayData.profile?.display_name ? `Let's work, ${todayData.profile.display_name}` : 'Daily Ledger'"></h1>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-950 border border-emerald-700 text-emerald-300"
+          x-text="`${todayData.streak_days || 0}d streak`"></span>
+        <a href="/setup" title="Settings & Setup"
+          class="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-100 text-xs">Setup</a>
+      </div>
+    </header>
+
+    <!-- TODAY TAB -->
+    <main x-show="tab === 'today'" class="space-y-4">
+      <!-- Accountability Reality Check Banner -->
+      <template x-if="todayData.accountability_banner && todayData.accountability_banner.active">
+        <div class="p-3.5 rounded-2xl bg-rose-950/70 border border-rose-700/80 text-rose-100 text-sm">
+          <div class="font-bold text-rose-300 text-xs uppercase tracking-wider mb-1">Accountability Reality Check</div>
+          <p x-text="todayData.accountability_banner.message"></p>
+        </div>
+      </template>
+
+      <!-- Completion Badge + Scheduled Workout -->
+      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="text-xs text-slate-400">Daily Completion</div>
+            <div class="text-2xl font-bold"
+              x-text="`${todayData.completion.done} / ${todayData.completion.total} Done`"></div>
+          </div>
+          <span class="text-lg font-bold px-3 py-1 rounded-xl"
+            :class="todayData.completion.pct === 100 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-200'"
+            x-text="`${todayData.completion.pct}%`"></span>
+        </div>
+        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+          <div class="h-full bg-emerald-500 transition-all duration-300"
+            :style="`width: ${todayData.completion.pct}%`"></div>
+        </div>
+        <template x-if="todayData.scheduled_workout">
+          <div class="flex items-center justify-between pt-2 border-t border-slate-800 text-xs">
+            <span class="text-slate-400">Today's Plan:</span>
+            <button type="button" @click="tab = 'workout'" class="font-semibold text-emerald-400 hover:underline"
+              x-text="`${todayData.scheduled_workout.workout_name} · ${todayData.scheduled_workout.focus}`"></button>
+          </div>
+        </template>
+      </section>
+
+      <!-- Macro & Caffeine Progress Bars -->
+      <template x-if="todayData.targets">
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold">Nutrition & Caffeine</h2>
+            <span class="text-xs text-slate-400"
+              x-text="`${todayData.totals.calories} / ${todayData.targets.calories} kcal`"></span>
+          </div>
+          <div class="space-y-2.5 text-xs">
+            <template x-for="bar in macroBars" :key="bar.label">
+              <div>
+                <div class="flex justify-between mb-1">
+                  <span class="text-slate-300" x-text="bar.label"></span>
+                  <span :class="bar.over ? 'text-rose-400 font-semibold' : 'text-slate-400'"
+                    x-text="`${bar.current} / ${bar.target}${bar.unit}`"></span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                  <div class="h-full rounded-full transition-all"
+                    :class="bar.color"
+                    :style="`width: ${Math.min(100, bar.pct)}%`"></div>
+                </div>
+              </div>
+            </template>
+          </div>
+        </section>
+      </template>
+
+      <!-- Daily Accountability Checklist -->
+      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold">Daily Checklist</h2>
+          <button type="button" @click="startCloseout()"
+            class="text-xs font-semibold px-3 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-600/40 hover:bg-amber-500/30">
+            Close Out Day
+          </button>
+        </div>
+
+        <div class="space-y-2">
+          <template x-for="item in todayData.checklist" :key="item.item_key">
+            <div class="flex items-center justify-between gap-2 p-3 rounded-xl border transition"
+              :class="{
+                'bg-emerald-950/30 border-emerald-800/70': item.status === 'done',
+                'bg-rose-950/30 border-rose-800/70': item.status === 'skipped',
+                'bg-slate-950/60 border-slate-800': item.status === 'pending'
+              }">
+              <div class="flex-1 min-w-0">
+                <div class="text-sm font-medium truncate"
+                  :class="item.status === 'done' ? 'line-through text-slate-400' : ''"
+                  x-text="item.item_label"></div>
+                <div class="text-[11px] uppercase tracking-wide mt-0.5"
+                  :class="{
+                    'text-emerald-400': item.status === 'done',
+                    'text-rose-400': item.status === 'skipped',
+                    'text-slate-500': item.status === 'pending'
+                  }"
+                  x-text="item.status"></div>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button type="button" @click="markChecklistDone(item)"
+                  class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition"
+                  :class="item.status === 'done' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-200 hover:bg-emerald-600'">
+                  Done
+                </button>
+                <button type="button" @click="openSkipModal('checklist', item.item_label, item.item_key)"
+                  class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition"
+                  :class="item.status === 'skipped' ? 'bg-rose-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-rose-700'">
+                  Skip
+                </button>
+              </div>
+            </div>
+          </template>
+        </div>
+      </section>
+    </main>
+
+    <!-- WORKOUT TAB (Implemented in PR #5 & #6) -->
+    <main x-show="tab === 'workout'" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-2">
+      <h2 class="text-base font-semibold">Workout & Cardio Logger</h2>
+      <p class="text-xs text-slate-400">Per-set lifting logger and treadmill cardio tracker coming in PR #5 & PR #6.</p>
+    </main>
+
+    <!-- TREND TAB (Implemented in PR #8) -->
+    <main x-show="tab === 'trend'" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-2">
+      <h2 class="text-base font-semibold">Weight Trends & AI Coach</h2>
+      <p class="text-xs text-slate-400">7-day rolling weight chart, skip breakdown, and local Ollama coach coming in PR #8.</p>
+    </main>
+
+    <!-- Mandatory Skip Reason Modal (No Silent Skips) -->
+    <div x-show="skipModal.open" x-cloak
+      class="fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center p-4">
+      <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4">
+        <div>
+          <div class="text-xs font-bold uppercase tracking-wider text-rose-400">No Silent Skips</div>
+          <h3 class="text-base font-bold mt-0.5" x-text="`Why are you skipping ${skipModal.item_name}?`"></h3>
+        </div>
+
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Excuse Category</label>
+            <select x-model="skipModal.reason_category"
+              class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm">
+              <template x-for="cat in todayData.skip_categories" :key="cat">
+                <option :value="cat" x-text="cat"></option>
+              </template>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">
+              Short Reason <span class="text-slate-500">(min 5 characters)</span>
+            </label>
+            <textarea x-model="skipModal.reason_text" rows="3" placeholder="Be honest with your future self..."
+              class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm"></textarea>
+            <div class="text-[11px] mt-1"
+              :class="skipModal.reason_text.trim().length >= 5 ? 'text-emerald-400' : 'text-amber-400'"
+              x-text="`${skipModal.reason_text.trim().length} / 5 characters minimum`"></div>
+          </div>
+
+          <template x-if="skipModal.error">
+            <div class="text-xs text-rose-400" x-text="skipModal.error"></div>
+          </template>
+        </div>
+
+        <div class="flex justify-end gap-2">
+          <button type="button" @click="skipModal.open = false"
+            class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-sm">Cancel</button>
+          <button type="button" @click="submitSkip()"
+            :disabled="skipModal.reason_text.trim().length < 5"
+            class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white text-sm font-semibold">
+            Log Skip Reason
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Close Out Day Modal -->
+    <div x-show="closeoutModal.open" x-cloak
+      class="fixed inset-0 z-40 bg-black/75 flex items-end sm:items-center justify-center p-4">
+      <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-bold">Close Out Day</h3>
+          <button type="button" @click="closeoutModal.open = false" class="text-xs text-slate-400">Close</button>
+        </div>
+        <template x-if="pendingChecklist.length === 0">
+          <p class="text-sm text-emerald-400">Every item is accounted for today. Strong closeout!</p>
+        </template>
+        <div class="space-y-2">
+          <template x-for="item in pendingChecklist" :key="item.item_key">
+            <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+              <span class="text-sm" x-text="item.item_label"></span>
+              <div class="flex gap-1.5">
+                <button type="button" @click="markChecklistDone(item)"
+                  class="px-2.5 py-1 rounded-lg bg-emerald-600 text-xs font-semibold text-white">Done</button>
+                <button type="button" @click="openSkipModal('checklist', item.item_label, item.item_key)"
+                  class="px-2.5 py-1 rounded-lg bg-rose-700 text-xs font-semibold text-white">Skip</button>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom 3-Tab Navigation -->
+  <nav class="fixed bottom-0 inset-x-0 bg-slate-900/95 backdrop-blur border-t border-slate-800">
+    <div class="max-w-lg mx-auto grid grid-cols-3 text-center text-xs font-semibold" x-data>
+      <button type="button" @click="$dispatch('switch-tab', 'today')" class="py-3.5 text-emerald-400">Today</button>
+      <button type="button" @click="$dispatch('switch-tab', 'workout')" class="py-3.5 text-slate-300">Workout</button>
+      <button type="button" @click="$dispatch('switch-tab', 'trend')" class="py-3.5 text-slate-300">Trend</button>
+    </div>
+  </nav>
+
+  <script>
+    function ironLedgerApp() {
+      return {
+        tab: 'today',
+        todayData: {
+          checklist: [],
+          completion: { done: 0, skipped: 0, pending: 0, total: 0, pct: 0 },
+          totals: { calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0, caffeine_mg: 0, water_oz: 0 },
+          skip_categories: []
+        },
+        skipModal: { open: false, item_type: 'checklist', item_name: '', item_key: null, reason_category: 'Tired / Poor Sleep', reason_text: '', error: '' },
+        closeoutModal: { open: false },
+        get pendingChecklist() {
+          return (this.todayData.checklist || []).filter(i => i.status === 'pending');
+        },
+        get macroBars() {
+          const t = this.todayData.targets || {};
+          const c = this.todayData.totals || {};
+          return [
+            { label: 'Calories', current: c.calories || 0, target: t.calories || 2000, unit: ' kcal', pct: ((c.calories || 0) / (t.calories || 1)) * 100, over: (c.calories || 0) > (t.calories || 9999), color: (c.calories || 0) > (t.calories || 9999) ? 'bg-rose-500' : 'bg-emerald-500' },
+            { label: 'Protein', current: c.protein_g || 0, target: t.protein_g || 150, unit: 'g', pct: ((c.protein_g || 0) / (t.protein_g || 1)) * 100, over: false, color: 'bg-sky-500' },
+            { label: 'Carbs', current: c.carbs_g || 0, target: t.carbs_g || 200, unit: 'g', pct: ((c.carbs_g || 0) / (t.carbs_g || 1)) * 100, over: false, color: 'bg-amber-400' },
+            { label: 'Fat', current: c.fat_g || 0, target: t.fat_g || 65, unit: 'g', pct: ((c.fat_g || 0) / (t.fat_g || 1)) * 100, over: false, color: 'bg-purple-400' },
+            { label: 'Caffeine', current: c.caffeine_mg || 0, target: t.caffeine_cap_mg || 400, unit: ' mg', pct: ((c.caffeine_mg || 0) / (t.caffeine_cap_mg || 1)) * 100, over: (c.caffeine_mg || 0) > (t.caffeine_cap_mg || 400), color: (c.caffeine_mg || 0) > (t.caffeine_cap_mg || 400) ? 'bg-rose-500' : 'bg-orange-400' }
+          ];
+        },
+        async init() {
+          window.addEventListener('switch-tab', (e) => { this.tab = e.detail; });
+          await this.loadToday();
+        },
+        async loadToday() {
+          const res = await fetch('/api/today');
+          this.todayData = await res.json();
+        },
+        async markChecklistDone(item) {
+          const nextStatus = item.status === 'done' ? 'pending' : 'done';
+          await fetch('/api/checklist/update', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ item_key: item.item_key, status: nextStatus })
+          });
+          await this.loadToday();
+        },
+        openSkipModal(itemType, itemName, itemKey = null) {
+          this.skipModal = {
+            open: true,
+            item_type: itemType,
+            item_name: itemName,
+            item_key: itemKey,
+            reason_category: (this.todayData.skip_categories || ['Tired / Poor Sleep'])[0],
+            reason_text: '',
+            error: ''
+          };
+        },
+        async submitSkip() {
+          this.skipModal.error = '';
+          const endpoint = this.skipModal.item_type === 'checklist' && this.skipModal.item_key
+            ? '/api/checklist/update'
+            : '/api/skip';
+          const payload = endpoint === '/api/checklist/update'
+            ? {
+                item_key: this.skipModal.item_key,
+                status: 'skipped',
+                reason_category: this.skipModal.reason_category,
+                reason_text: this.skipModal.reason_text
+              }
+            : {
+                item_type: this.skipModal.item_type,
+                item_name: this.skipModal.item_name,
+                reason_category: this.skipModal.reason_category,
+                reason_text: this.skipModal.reason_text
+              };
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (!res.ok) {
+            const err = await res.json();
+            this.skipModal.error = err.detail?.[0]?.msg || err.detail || 'Reason must be at least 5 characters.';
+            return;
+          }
+          this.skipModal.open = false;
+          await this.loadToday();
+        },
+        startCloseout() {
+          this.closeoutModal.open = true;
+        }
+      };
+    }
+  </script>
+</body>
+</html>
