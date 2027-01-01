@@ -83,6 +83,12 @@ Expose IronLedger strictly inside your private tailnet (zero public ports opened
 tailscale serve --bg https / http://127.0.0.1:8000
 ```
 
+### Two-Way Telegram Bot (Notifications, Meal Plan Discussion & Label Photos)
+1. Open Telegram, message **`@BotFather`** → `/newbot`, and copy your bot token into `.env` as `TELEGRAM_BOT_TOKEN=...`.
+2. Start IronLedger and send `/start` to your new bot — it replies with your personal chat ID.
+3. Paste `TELEGRAM_CHAT_ID=<your-id>` into `.env` and restart IronLedger (locks the bot strictly to you).
+4. Use `/mealplan` to brainstorm & swap meals interactively, `/finalize` to save them to your **Meals** tab, `/weighin 171.6` to log weight, or send any **Nutrition Facts photo** (optional caption like `1.5x`) to scan & log it. IronLedger also sends scheduled reminders on your weekly Weigh-In Day and weekly Meal Plan Day.
+
 ---
 
 ## Running Tests
@@ -94,19 +100,22 @@ tailscale serve --bg https / http://127.0.0.1:8000
 ## Milestone History
 
 - [x] **PR #1:** Project scaffold, `.env` profile switch (`local` vs. `server`/`macmini`), and `/api/health`
-- [x] **PR #2:** SQLite 16-table WAL schema, starter presets, and Mifflin-St Jeor BMR/TDEE calculator
+- [x] **PR #2:** SQLite WAL schema, starter presets, and Mifflin-St Jeor BMR/TDEE calculator
 - [x] **PR #3:** First-Run Initialization (`scripts/init_db.py`, `/api/setup/*`, and 5-step mobile `/setup` wizard)
 - [x] **PR #4:** Daily checklist, "No Silent Skips" enforcement, Reality Check banner, and Today PWA tab
 - [x] **PR #5:** Workout logger with per-set weight/rep inputs, `BW` toggle, rest timer, and one-off exercise swaps
 - [x] **PR #6:** Treadmill & cardio logger (Zone 2 steady-state & HIIT sprint intervals)
 - [x] **PR #7:** Natural-language check-in parser via Ollama structured outputs + Confirm/Tweak card
-- [x] **PR #8:** Food memory (`known_items`), 7-day rolling weight trends, and 21-day grounded local AI coach
+- [x] **PR #8:** 7-day rolling weight trends and 21-day grounded local AI coach
 - [x] **PR #9:** Mac mini `launchd` / Linux `systemd` templates, PWA icons, and Tailscale HTTPS documentation
 - [x] **PR #10:** Auto-complete implied checklist items & configurable weekly weigh-in reminder day
 - [x] **PR #11–#13:** Streamlined UX (removed Food Memory and redundant calorie/protein checkboxes)
+- [x] **PR #14:** Meal Plan tab, 1-tap logging, Edit/Add-On pane, and weekly Meal Plan Day in `/setup`
+- [x] **PR #15:** Nutrition Facts photo scanner via local vision Ollama + serving multiplier
+- [x] **PR #16:** Two-way Telegram bot (interactive `/mealplan` swaps → `/finalize`, label photos, and weekly reminders)
 
 ### Planned Next
-- **Meal Plan Tab:** Pre-calculated daily meal plan with automatic macro totals, an edit pane for ad-hoc add-ons, and nutrition label photo scanning via local vision Ollama models.
+- **Auto-Generated Weekly Grocery List:** Derive a consolidated shopping list directly from your finalized Meal Plan.
 
 ## License
 

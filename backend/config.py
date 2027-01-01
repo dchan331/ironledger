@@ -45,6 +45,11 @@ class Settings(BaseSettings):
     ollama_timeout_sec: int = 60
     mock_ollama: bool = False
 
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
+    telegram_reminder_hour: int = 8
+    telegram_closeout_hour: int = 21
+
     @model_validator(mode="after")
     def apply_profile_defaults(self) -> "Settings":
         defaults = PROFILE_DEFAULTS[self.app_profile]

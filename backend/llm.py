@@ -89,6 +89,28 @@ class NutritionLabelExtraction(BaseModel):
     caffeine_mg: int = Field(0, ge=0, le=1000)
 
 
+class MealPlanDraftItem(BaseModel):
+    slot: Literal[
+        "pre_workout",
+        "post_workout",
+        "breakfast",
+        "lunch",
+        "dinner",
+        "snack",
+    ] = "lunch"
+    description: str
+    calories: int = Field(..., ge=0, le=5000)
+    protein_g: float = Field(0.0, ge=0.0, le=300.0)
+    carbs_g: float = Field(0.0, ge=0.0, le=500.0)
+    fat_g: float = Field(0.0, ge=0.0, le=300.0)
+    caffeine_mg: int = Field(0, ge=0, le=1000)
+
+
+class MealPlanDraftResponse(BaseModel):
+    reply: str
+    items: list[MealPlanDraftItem] = Field(default_factory=list)
+
+
 _MOCK_FOOD_ESTIMATES: tuple[dict[str, Any], ...] = (
     {"name": "Celsius", "tokens": ("celsius",), "calories": 10, "protein_g": 0, "carbs_g": 0, "fat_g": 0, "caffeine_mg": 200, "meal_type": "pre_workout"},
     {"name": "Black coffee", "tokens": ("coffee", "aeropress", "espresso"), "calories": 5, "protein_g": 0, "carbs_g": 0, "fat_g": 0, "caffeine_mg": 95, "meal_type": "pre_workout"},
@@ -337,3 +359,137 @@ async def scan_nutrition_label(
         response.raise_for_status()
         content = response.json()["message"]["content"]
         return NutritionLabelExtraction.model_validate_json(content)
+
+
+def _mock_meal_plan_draft(
+    user_message: str,
+    targets: dict[str, Any],
+    current_draft: Optional[list[dict[str, Any]]],
+) -> MealPlanDraftResponse:
+    """Deterministic whole-food meal plan drafter & swapper for MOCK_OLLAMA=true."""
+    lower = user_message.lower()
+    if current_draft:
+        items = [MealPlanDraftItem(**i) for i in current_draft]
+        changes: list[str] = []
+        if any(w in lower for w in ("beef", "steak", "turkey")):
+            protein_choice = "93/7 ground beef" if "beef" in lower else ("lean sirloin steak" if "steak" in lower else "93/7 ground turkey")
+            for idx, item in enumerate(items):
+                if item.slot == "dinner":
+                    items[idx] = MealPlanDraftItem(
+                        slot="dinner",
+                        description=f"6 oz {protein_choice}, 260g roasted potatoes, green veggies",
+                        calories=610,
+                        protein_g=46,
+                        carbs_g=55,
+                        fat_g=21,
+                    )
+                    changes.append(f"swapped dinner to {protein_choice}")
+        if "oats" in lower or "oatmeal" in lower:
+            for idx, item in enumerate(items):
+                if item.slot == "post_workout":
+                    items[idx] = MealPlanDraftItem(
+                        slot="post_workout",
+                        description="1 scoop whey, 2 whole eggs, 60g rolled oats w/ berries",
+                        calories=620,
+                        protein_g=47,
+                        carbs_g=70,
+                        fat_g=16,
+                    )
+                    changes.append("swapped breakfast carbs to oatmeal")
+        summary = ", ".join(changes) if changes else "adjusted portions toward your targets"
+        return MealPlanDraftResponse(
+            reply=f"Updated your draft ({summary}). Let me know any other swaps or send /finalize to save it to IronLedger.",
+            items=items,
+        )
+
+    cal_target = int(targets.get("calories", 2050))
+    scale = max(0.75, min(1.4, cal_target / 2200.0))
+    base_items = [
+        MealPlanDraftItem(
+            slot="pre_workout",
+            description="Black coffee (1 cup) + 16-20 oz water",
+            calories=5,
+            protein_g=0,
+            carbs_g=0,
+            fat_g=0,
+            caffeine_mg=95,
+        ),
+        MealPlanDraftItem(
+            slot="post_workout",
+            description="1 scoop whey, 2 whole eggs (1 tsp olive oil), 2 slices sourdough, 1 banana",
+            calories=round(645 * scale),
+            protein_g=round(46 * scale, 1),
+            carbs_g=round(77 * scale, 1),
+            fat_g=round(17.5 * scale, 1),
+        ),
+        MealPlanDraftItem(
+            slot="lunch",
+            description="5 oz cooked chicken breast, 240g cooked jasmine rice, 1/2 avocado, broccoli",
+            calories=round(725 * scale),
+            protein_g=round(55 * scale, 1),
+            carbs_g=round(85 * scale, 1),
+            fat_g=round(17 * scale, 1),
+        ),
+        MealPlanDraftItem(
+            slot="dinner",
+            description="5.5 oz cooked salmon, 260g roasted baby potatoes (1.5 tsp olive oil), green veggies",
+            calories=round(640 * scale),
+            protein_g=round(42 * scale, 1),
+            carbs_g=round(57 * scale, 1),
+            fat_g=round(26.5 * scale, 1),
+        ),
+        MealPlanDraftItem(
+            slot="snack",
+            description="170g plain 2% Greek yogurt + 1 cup berries",
+            calories=round(190 * scale),
+            protein_g=round(18 * scale, 1),
+            carbs_g=round(21 * scale, 1),
+            fat_g=round(4 * scale, 1),
+        ),
+    ]
+    return MealPlanDraftResponse(
+        reply="Here's a whole-food baseline plan tuned to your targets. Reply with any swaps you want (e.g. 'swap salmon for 93/7 beef' or 'oats instead of sourdough'), or send /finalize to save it!",
+        items=base_items,
+    )
+
+
+async def draft_or_revise_meal_plan(
+    user_message: str,
+    targets: dict[str, Any],
+    profile: Optional[dict[str, Any]],
+    current_draft: Optional[list[dict[str, Any]]],
+    history: list[dict[str, str]],
+    settings: Settings,
+) -> MealPlanDraftResponse:
+    """Iteratively draft or revise a daily whole-food meal plan with local Ollama."""
+    if settings.mock_ollama:
+        return _mock_meal_plan_draft(user_message, targets, current_draft)
+
+    system_prompt = (
+        "You are IronLedger's practical nutrition planner. Build or revise a simple whole-food "
+        "daily meal plan that closely hits the user's daily calorie, protein, carb, and fat targets. "
+        "Always specify realistic cooked weights/portions so macros are accurate and satisfy calories ≈ 4*P + 4*C + 9*F. "
+        "Keep 'reply' concise (2-4 sentences) and return the FULL updated list of 'items' in JSON.\n\n"
+        f"USER PROFILE: {json.dumps(profile or {})}\n"
+        f"DAILY TARGETS: {json.dumps(targets)}\n"
+        f"CURRENT DRAFT: {json.dumps(current_draft or [])}"
+    )
+
+    messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
+    messages.extend(history[-6:])
+    messages.append({"role": "user", "content": user_message})
+
+    payload = {
+        "model": settings.ollama_model,
+        "keep_alive": settings.ollama_keep_alive,
+        "stream": False,
+        "format": MealPlanDraftResponse.model_json_schema(),
+        "messages": messages,
+    }
+
+    url = f"{settings.ollama_base_url.rstrip('/')}/api/chat"
+    async with httpx.AsyncClient(timeout=max(settings.ollama_timeout_sec, 90)) as client:
+        response = await client.post(url, json=payload)
+        response.raise_for_status()
+        content = response.json()["message"]["content"]
+        return MealPlanDraftResponse.model_validate_json(content)

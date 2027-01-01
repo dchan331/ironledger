@@ -1,5 +1,6 @@
 """FastAPI entrypoint and health diagnostics for IronLedger."""
 
+import asyncio
 from contextlib import asynccontextmanager
 import sqlite3
 from pathlib import Path
@@ -18,6 +19,7 @@ from backend.routers.meal_plan import nutrition_router, router as meal_plan_rout
 from backend.routers.setup import router as setup_router
 from backend.routers.trends import router as trends_router
 from backend.routers.workouts import router as workouts_router
+from backend.telegram_bot import TelegramBotRunner
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
@@ -55,7 +57,19 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         active = settings_override or get_settings()
         init_schema(active.db_path)
-        yield
+        bot_task: asyncio.Task[None] | None = None
+        if active.telegram_bot_token and settings_override is None:
+            runner = TelegramBotRunner(active)
+            bot_task = asyncio.create_task(runner.run_forever())
+        try:
+            yield
+        finally:
+            if bot_task is not None:
+                bot_task.cancel()
+                try:
+                    await bot_task
+                except asyncio.CancelledError:
+                    pass
 
     app = FastAPI(
         title="IronLedger",
@@ -106,6 +120,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             "ollama_keep_alive": settings.ollama_keep_alive,
             "ollama_reachable": ollama_reachable,
             "mock_ollama": settings.mock_ollama,
+            "telegram_configured": bool(settings.telegram_bot_token),
             "db_path": settings.db_path,
             "initialized": is_db_initialized(settings.db_path),
         }

@@ -1,0 +1,474 @@
+"""Two-way Telegram bot for interactive meal planning, label photo scanning, and reminders."""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import date, datetime
+import logging
+import re
+from typing import Any, Optional
+
+import httpx
+
+from backend.config import Settings
+from backend.db import db_session
+from backend.llm import (
+    draft_or_revise_meal_plan,
+    parse_checkin_text,
+    scale_label_by_servings,
+    scan_nutrition_label,
+)
+from backend.routers.accountability import (
+    WEEKDAY_NAMES,
+    get_weighin_day_of_week,
+)
+from backend.routers.meal_plan import (
+    MealPlanItemInput,
+    compute_plan_totals,
+    get_meal_plan_day_of_week,
+    save_meal_plan_items,
+)
+
+logger = logging.getLogger("ironledger.telegram")
+
+
+def format_meal_plan_message(
+    reply: str,
+    items: list[dict[str, Any]],
+    targets: Optional[dict[str, Any]],
+    footer: str = "Reply with any swaps, or send /finalize to save this plan.",
+) -> str:
+    """Format a meal plan draft cleanly for Telegram mobile readability."""
+    totals = compute_plan_totals(items)
+    lines = [reply, ""]
+    for item in items:
+        slot = item["slot"].replace("_", " ").title()
+        lines.append(
+            f"• {slot}: {item['description']}\n"
+            f"  {item['calories']} kcal | {item['protein_g']}g P · {item['carbs_g']}g C · {item['fat_g']}g F"
+        )
+    lines.append("")
+    if targets:
+        lines.append(
+            f"Total: {totals['calories']}/{targets['calories']} kcal · "
+            f"{totals['protein_g']}/{targets['protein_g']}g P · "
+            f"{totals['carbs_g']}/{targets['carbs_g']}g C · "
+            f"{totals['fat_g']}/{targets['fat_g']}g F"
+        )
+    else:
+        lines.append(
+            f"Total: {totals['calories']} kcal · {totals['protein_g']}g P · "
+            f"{totals['carbs_g']}g C · {totals['fat_g']}g F"
+        )
+    if footer:
+        lines.append(f"\n{footer}")
+    return "\n".join(lines)
+
+
+class TelegramBotRunner:
+    """Lightweight async Telegram Bot API poller + scheduler with zero extra dependencies."""
+
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+        self.api_base = f"https://api.telegram.org/bot{settings.telegram_bot_token}"
+        self.file_base = f"https://api.telegram.org/file/bot{settings.telegram_bot_token}"
+        self.offset: int = 0
+        # Per-chat interactive meal plan session state
+        self.meal_sessions: dict[str, dict[str, Any]] = {}
+
+    async def send_message(self, chat_id: str | int, text: str) -> None:
+        if not self.settings.telegram_bot_token:
+            return
+        async with httpx.AsyncClient(timeout=15) as client:
+            resp = await client.post(
+                f"{self.api_base}/sendMessage",
+                json={"chat_id": str(chat_id), "text": text[:4000]},
+            )
+            resp.raise_for_status()
+
+    async def download_photo(self, file_id: str) -> bytes:
+        async with httpx.AsyncClient(timeout=30) as client:
+            info = await client.get(f"{self.api_base}/getFile", params={"file_id": file_id})
+            info.raise_for_status()
+            file_path = info.json()["result"]["file_path"]
+            file_resp = await client.get(f"{self.file_base}/{file_path}")
+            file_resp.raise_for_status()
+            return file_resp.content
+
+    def _is_authorized(self, chat_id: str) -> bool:
+        configured = (self.settings.telegram_chat_id or "").strip()
+        return not configured or configured == chat_id
+
+    def _load_profile_and_targets(self) -> tuple[Optional[dict[str, Any]], dict[str, Any]]:
+        with db_session(self.settings.db_path) as conn:
+            prof = conn.execute("SELECT * FROM user_profile WHERE id = 1").fetchone()
+            targ = conn.execute("SELECT * FROM daily_targets WHERE id = 1").fetchone()
+        default_targets = {
+            "calories": 2050,
+            "protein_g": 155,
+            "carbs_g": 195,
+            "fat_g": 65,
+            "caffeine_cap_mg": 400,
+            "water_target_oz": 80,
+        }
+        return (dict(prof) if prof else None, dict(targ) if targ else default_targets)
+
+    async def handle_update(self, update: dict[str, Any]) -> Optional[str]:
+        """Process a single Telegram update and return the reply sent (useful for testing)."""
+        message = update.get("message") or update.get("edited_message")
+        if not message:
+            return None
+        chat_id = str(message["chat"]["id"])
+
+        # If TELEGRAM_CHAT_ID is not yet set, help user discover it safely
+        if not (self.settings.telegram_chat_id or "").strip():
+            reply = (
+                f"Your Telegram Chat ID is: {chat_id}\n\n"
+                f"Add TELEGRAM_CHAT_ID={chat_id} to your .env file and restart IronLedger "
+                "to lock this bot strictly to you."
+            )
+            await self.send_message(chat_id, reply)
+            return reply
+
+        if not self._is_authorized(chat_id):
+            return None
+
+        # 1. Handle Nutrition Label photo messages
+        if message.get("photo"):
+            largest = message["photo"][-1]
+            caption = (message.get("caption") or "").strip()
+            servings = 1.0
+            mult_match = re.search(r"(\d+(?:\.\d+)?)\s*x?", caption)
+            if mult_match:
+                try:
+                    servings = max(0.1, min(20.0, float(mult_match.group(1))))
+                except ValueError:
+                    servings = 1.0
+
+            image_bytes = await self.download_photo(largest["file_id"])
+            label = await scan_nutrition_label(image_bytes, self.settings)
+            scaled = scale_label_by_servings(label, servings)
+            today_iso = date.today().isoformat()
+            with db_session(self.settings.db_path) as conn:
+                conn.execute(
+                    """
+                    INSERT INTO nutrition_logs (
+                        date, meal_type, description, calories, protein_g, carbs_g, fat_g, caffeine_mg
+                    ) VALUES (?, 'snack', ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        today_iso,
+                        scaled["description"],
+                        scaled["calories"],
+                        scaled["protein_g"],
+                        scaled["carbs_g"],
+                        scaled["fat_g"],
+                        scaled["caffeine_mg"],
+                    ),
+                )
+            reply = (
+                f"Logged from label photo:\n"
+                f"• {scaled['description']}\n"
+                f"• {scaled['calories']} kcal | {scaled['protein_g']}g P · {scaled['carbs_g']}g C · {scaled['fat_g']}g F"
+            )
+            await self.send_message(chat_id, reply)
+            return reply
+
+        text = (message.get("text") or "").strip()
+        if not text:
+            return None
+        lower = text.lower()
+
+        # 2. Core commands
+        if lower in ("/start", "/help"):
+            reply = (
+                "IronLedger Bot Commands:\n"
+                "• /mealplan — Draft & discuss your weekly meal plan\n"
+                "• /finalize — Save the discussed meal plan to your Meals tab\n"
+                "• /cancel — Exit meal-plan draft mode\n"
+                "• /today — View today's macros & checklist\n"
+                "• /weighin 171.6 — Log a morning weigh-in\n"
+                "• Send any Nutrition Facts photo (optional caption like '1.5x') to scan & log it\n"
+                "• Or send any plain text check-in!"
+            )
+            await self.send_message(chat_id, reply)
+            return reply
+
+        if lower == "/cancel":
+            self.meal_sessions.pop(chat_id, None)
+            reply = "Cancelled meal plan draft. Send /mealplan anytime to start fresh."
+            await self.send_message(chat_id, reply)
+            return reply
+
+        if lower == "/finalize" or (
+            chat_id in self.meal_sessions and lower in ("finalize", "save", "save it", "lock it in")
+        ):
+            session = self.meal_sessions.get(chat_id)
+            if not session or not session.get("draft"):
+                reply = "No active meal plan draft to finalize. Send /mealplan first!"
+                await self.send_message(chat_id, reply)
+                return reply
+
+            items = [MealPlanItemInput(**i) for i in session["draft"]]
+            saved = save_meal_plan_items(self.settings.db_path, items)
+            _, targets = self._load_profile_and_targets()
+            self.meal_sessions.pop(chat_id, None)
+            reply = format_meal_plan_message(
+                "Finalized! Saved to your IronLedger Meals tab:",
+                saved,
+                targets,
+                footer="Open the Meals tab on your phone to 1-tap log meals.",
+            )
+            await self.send_message(chat_id, reply)
+            return reply
+
+        if lower.startswith("/mealplan"):
+            pref = text[len("/mealplan") :].strip() or "Suggest a clean whole-food meal plan matching my daily targets."
+            profile, targets = self._load_profile_and_targets()
+            with db_session(self.settings.db_path) as conn:
+                existing = [
+                    {
+                        "slot": r["slot"],
+                        "description": r["description"],
+                        "calories": r["calories"],
+                        "protein_g": r["protein_g"],
+                        "carbs_g": r["carbs_g"],
+                        "fat_g": r["fat_g"],
+                        "caffeine_mg": r["caffeine_mg"],
+                    }
+                    for r in conn.execute(
+                        "SELECT * FROM meal_plan_items ORDER BY sort_order ASC, id ASC"
+                    ).fetchall()
+                ]
+            draft_resp = await draft_or_revise_meal_plan(
+                user_message=pref,
+                targets=targets,
+                profile=profile,
+                current_draft=existing or None,
+                history=[],
+                settings=self.settings,
+            )
+            draft_dicts = [item.model_dump() for item in draft_resp.items]
+            self.meal_sessions[chat_id] = {
+                "draft": draft_dicts,
+                "history": [
+                    {"role": "user", "content": pref},
+                    {"role": "assistant", "content": draft_resp.reply},
+                ],
+            }
+            reply = format_meal_plan_message(draft_resp.reply, draft_dicts, targets)
+            await self.send_message(chat_id, reply)
+            return reply
+
+        # 3. Continue active meal-plan discussion
+        if chat_id in self.meal_sessions and not text.startswith("/"):
+            session = self.meal_sessions[chat_id]
+            profile, targets = self._load_profile_and_targets()
+            draft_resp = await draft_or_revise_meal_plan(
+                user_message=text,
+                targets=targets,
+                profile=profile,
+                current_draft=session["draft"],
+                history=session["history"],
+                settings=self.settings,
+            )
+            draft_dicts = [item.model_dump() for item in draft_resp.items]
+            session["draft"] = draft_dicts
+            session["history"].append({"role": "user", "content": text})
+            session["history"].append({"role": "assistant", "content": draft_resp.reply})
+            reply = format_meal_plan_message(draft_resp.reply, draft_dicts, targets)
+            await self.send_message(chat_id, reply)
+            return reply
+
+        # 4. /weighin <lbs>
+        if lower.startswith("/weighin"):
+            wt_match = re.search(r"(\d{2,3}(?:\.\d+)?)", text)
+            if not wt_match:
+                reply = "Usage: /weighin 171.6"
+                await self.send_message(chat_id, reply)
+                return reply
+            wt = float(wt_match.group(1))
+            today_iso = date.today().isoformat()
+            with db_session(self.settings.db_path) as conn:
+                conn.execute(
+                    "INSERT INTO weigh_ins (date, weight_lbs, notes) VALUES (?, ?, 'Logged via Telegram')",
+                    (today_iso, wt),
+                )
+            reply = f"Logged morning weigh-in: {wt} lbs ({today_iso})."
+            await self.send_message(chat_id, reply)
+            return reply
+
+        # 5. /today quick status
+        if lower == "/today":
+            today_iso = date.today().isoformat()
+            _, targets = self._load_profile_and_targets()
+            with db_session(self.settings.db_path) as conn:
+                meals = conn.execute(
+                    "SELECT calories, protein_g, carbs_g, fat_g FROM nutrition_logs WHERE date = ?",
+                    (today_iso,),
+                ).fetchall()
+            cals = sum(m["calories"] for m in meals)
+            prot = round(sum(m["protein_g"] for m in meals), 1)
+            reply = (
+                f"Today ({today_iso}):\n"
+                f"• Calories: {cals} / {targets['calories']} kcal\n"
+                f"• Protein: {prot} / {targets['protein_g']}g\n"
+                "Send /mealplan to tweak meals or text a check-in to log."
+            )
+            await self.send_message(chat_id, reply)
+            return reply
+
+        # 6. Plain-text quick check-in parse & log
+        extraction = await parse_checkin_text(text, self.settings)
+        today_iso = date.today().isoformat()
+        logged_parts: list[str] = []
+        with db_session(self.settings.db_path) as conn:
+            if extraction.weight_lbs is not None:
+                conn.execute(
+                    "INSERT INTO weigh_ins (date, weight_lbs, notes) VALUES (?, ?, 'Telegram check-in')",
+                    (today_iso, extraction.weight_lbs),
+                )
+                logged_parts.append(f"Weight: {extraction.weight_lbs} lbs")
+            if extraction.water_oz:
+                conn.execute(
+                    "INSERT INTO recovery_notes (date, note, category) VALUES (?, ?, 'water')",
+                    (today_iso, str(extraction.water_oz)),
+                )
+                logged_parts.append(f"Water: {extraction.water_oz} oz")
+            for m in extraction.meals:
+                conn.execute(
+                    """
+                    INSERT INTO nutrition_logs (
+                        date, meal_type, description, calories, protein_g, carbs_g, fat_g, caffeine_mg
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        today_iso,
+                        m.meal_type,
+                        m.description,
+                        m.est_calories,
+                        m.est_protein_g,
+                        m.est_carbs_g,
+                        m.est_fat_g,
+                        m.caffeine_mg,
+                    ),
+                )
+                logged_parts.append(f"{m.description} ({m.est_calories} kcal, {m.est_protein_g}g P)")
+
+        reply = (
+            "Logged to IronLedger:\n• " + "\n• ".join(logged_parts)
+            if logged_parts
+            else "Didn't detect a weigh-in or meal to log. Try /mealplan, /weighin 171.6, or send a Nutrition Facts photo!"
+        )
+        await self.send_message(chat_id, reply)
+        return reply
+
+    async def check_scheduled_reminders(self, now_dt: Optional[datetime] = None) -> list[str]:
+        """Send once-per-day weekly weigh-in, weekly meal-plan, and evening closeout reminders."""
+        chat_id = (self.settings.telegram_chat_id or "").strip()
+        if not chat_id:
+            return []
+
+        now = now_dt or datetime.now()
+        today_iso = now.date().isoformat()
+        dow = now.weekday()
+        sent: list[str] = []
+
+        with db_session(self.settings.db_path) as conn:
+            init_row = conn.execute(
+                "SELECT value FROM app_meta WHERE key = 'initialized'"
+            ).fetchone()
+            if not init_row or init_row["value"] != "1":
+                return []
+
+            weighin_dow = get_weighin_day_of_week(conn)
+            mealplan_dow = get_meal_plan_day_of_week(conn)
+
+            def already_sent(tag: str) -> bool:
+                row = conn.execute(
+                    "SELECT value FROM app_meta WHERE key = ?", (f"tg_sent_{tag}_{today_iso}",)
+                ).fetchone()
+                return bool(row)
+
+            def mark_sent(tag: str) -> None:
+                conn.execute(
+                    "INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, '1')",
+                    (f"tg_sent_{tag}_{today_iso}",),
+                )
+
+            # 1. Weekly Weigh-In Day Reminder
+            if dow == weighin_dow and now.hour >= self.settings.telegram_reminder_hour and not already_sent("weighin"):
+                has_weighin = conn.execute(
+                    "SELECT 1 FROM weigh_ins WHERE date = ? LIMIT 1", (today_iso,)
+                ).fetchone()
+                if not has_weighin:
+                    msg = (
+                        f"⚖️ Weekly Weigh-In Day ({WEEKDAY_NAMES[weighin_dow]})!\n"
+                        "Step on the scale and reply with /weighin <lbs> to log it."
+                    )
+                    await self.send_message(chat_id, msg)
+                    mark_sent("weighin")
+                    sent.append("weighin")
+
+            # 2. Weekly Meal Plan Day Reminder
+            if dow == mealplan_dow and now.hour >= self.settings.telegram_reminder_hour and not already_sent("mealplan"):
+                msg = (
+                    f"🥗 Weekly Meal Plan Day ({WEEKDAY_NAMES[mealplan_dow]})!\n"
+                    "Reply /mealplan to review, swap foods, and lock in this week's meals."
+                )
+                await self.send_message(chat_id, msg)
+                mark_sent("mealplan")
+                sent.append("mealplan")
+
+            # 3. Evening Closeout Reminder if daily checklist items are still pending
+            if now.hour >= self.settings.telegram_closeout_hour and not already_sent("closeout"):
+                active_keys = [
+                    r["item_key"]
+                    for r in conn.execute(
+                        "SELECT item_key FROM daily_checklist_items WHERE is_active = 1"
+                    ).fetchall()
+                    if not (r["item_key"] == "morning_weighin" and dow != weighin_dow)
+                ]
+                logged_keys = {
+                    r["item_key"]
+                    for r in conn.execute(
+                        "SELECT item_key FROM daily_checklist_logs WHERE date = ? AND status IN ('done', 'skipped')",
+                        (today_iso,),
+                    ).fetchall()
+                }
+                pending_count = sum(1 for k in active_keys if k not in logged_keys)
+                if pending_count > 0:
+                    msg = (
+                        f"🌙 Close Out Day: {pending_count} checklist item(s) still pending.\n"
+                        "Open IronLedger to check them off or log a skip reason."
+                    )
+                    await self.send_message(chat_id, msg)
+                    mark_sent("closeout")
+                    sent.append("closeout")
+
+        return sent
+
+    async def run_forever(self) -> None:
+        """Background long-polling loop + periodic reminder check."""
+        logger.info("IronLedger Telegram bot polling started.")
+        while True:
+            try:
+                await self.check_scheduled_reminders()
+                async with httpx.AsyncClient(timeout=35) as client:
+                    resp = await client.get(
+                        f"{self.api_base}/getUpdates",
+                        params={"offset": self.offset, "timeout": 25},
+                    )
+                    if resp.status_code == 200:
+                        for upd in resp.json().get("result", []):
+                            self.offset = max(self.offset, int(upd["update_id"]) + 1)
+                            try:
+                                await self.handle_update(upd)
+                            except Exception:
+                                logger.exception("Failed handling Telegram update %s", upd.get("update_id"))
+            except asyncio.CancelledError:
+                logger.info("IronLedger Telegram bot stopped.")
+                raise
+            except Exception:
+                logger.exception("Telegram polling error; retrying in 5s")
+                await asyncio.sleep(5)
