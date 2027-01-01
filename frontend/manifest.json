@@ -1,0 +1,10 @@
+{
+  "name": "IronLedger",
+  "short_name": "IronLedger",
+  "description": "Self-hosted local-first fitness, nutrition, and no-silent-skips accountability tracker.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#10b981",
+  "orientation": "portrait"
+}
