@@ -7,6 +7,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
   <title>IronLedger</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
@@ -661,10 +663,17 @@
 
   <!-- Bottom 3-Tab Navigation -->
   <nav class="fixed bottom-0 inset-x-0 bg-slate-900/95 backdrop-blur border-t border-slate-800">
-    <div class="max-w-lg mx-auto grid grid-cols-3 text-center text-xs font-semibold" x-data>
-      <button type="button" @click="$dispatch('switch-tab', 'today')" class="py-3.5 text-emerald-400">Today</button>
-      <button type="button" @click="$dispatch('switch-tab', 'workout')" class="py-3.5 text-slate-300">Workout</button>
-      <button type="button" @click="$dispatch('switch-tab', 'trend')" class="py-3.5 text-slate-300">Trend</button>
+    <div class="max-w-lg mx-auto grid grid-cols-3 text-center text-xs font-semibold"
+      x-data="{ active: 'today' }" @switch-tab.window="active = $event.detail">
+      <button type="button" @click="$dispatch('switch-tab', 'today')"
+        :class="active === 'today' ? 'text-emerald-400 border-t-2 border-emerald-400' : 'text-slate-400'"
+        class="py-3.5 transition">Today</button>
+      <button type="button" @click="$dispatch('switch-tab', 'workout')"
+        :class="active === 'workout' ? 'text-emerald-400 border-t-2 border-emerald-400' : 'text-slate-400'"
+        class="py-3.5 transition">Workout</button>
+      <button type="button" @click="$dispatch('switch-tab', 'trend')"
+        :class="active === 'trend' ? 'text-emerald-400 border-t-2 border-emerald-400' : 'text-slate-400'"
+        class="py-3.5 transition">Trend</button>
     </div>
   </nav>
 
