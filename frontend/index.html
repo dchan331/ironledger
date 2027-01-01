@@ -142,10 +142,125 @@
       </section>
     </main>
 
-    <!-- WORKOUT TAB (Implemented in PR #5 & #6) -->
-    <main x-show="tab === 'workout'" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-2">
-      <h2 class="text-base font-semibold">Workout & Cardio Logger</h2>
-      <p class="text-xs text-slate-400">Per-set lifting logger and treadmill cardio tracker coming in PR #5 & PR #6.</p>
+    <!-- WORKOUT TAB -->
+    <main x-show="tab === 'workout'" class="space-y-4">
+      <!-- Day Selector + Rest Timer -->
+      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <div class="text-xs text-slate-400" x-text="workoutData?.day_name || 'Today'"></div>
+            <h2 class="text-lg font-bold" x-text="workoutData?.workout_name || 'Scheduled Workout'"></h2>
+            <div class="text-xs text-emerald-400" x-text="workoutData?.focus || ''"></div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <select x-model.number="selectedDow" @change="loadWorkout(selectedDow)"
+              class="rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-xs">
+              <option value="0">Mon</option>
+              <option value="1">Tue</option>
+              <option value="2">Wed</option>
+              <option value="3">Thu</option>
+              <option value="4">Fri</option>
+              <option value="5">Sat</option>
+              <option value="6">Sun</option>
+            </select>
+            <button type="button" x-show="workoutData && workoutData.workout_type !== 'rest'"
+              @click="openSkipModal('workout', workoutData.workout_name)"
+              class="px-2.5 py-1.5 rounded-xl bg-rose-950/70 border border-rose-700/70 text-rose-300 text-xs font-semibold">
+              Skip Day
+            </button>
+          </div>
+        </div>
+
+        <!-- Built-in Rest Timer -->
+        <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-800">
+          <div class="flex items-center gap-2">
+            <span class="text-xs text-slate-400">Rest Timer:</span>
+            <span class="font-mono text-base font-bold"
+              :class="restTimer.remaining > 0 ? 'text-emerald-400' : 'text-slate-300'"
+              x-text="formatTimer(restTimer.remaining)"></span>
+          </div>
+          <div class="flex items-center gap-1">
+            <button type="button" @click="startRestTimer(60)" class="px-2 py-1 rounded-lg bg-slate-800 text-[11px]">60s</button>
+            <button type="button" @click="startRestTimer(90)" class="px-2 py-1 rounded-lg bg-slate-800 text-[11px]">90s</button>
+            <button type="button" @click="startRestTimer(150)" class="px-2 py-1 rounded-lg bg-slate-800 text-[11px]">2:30</button>
+            <button type="button" x-show="restTimer.remaining > 0" @click="stopRestTimer()"
+              class="px-2 py-1 rounded-lg bg-rose-900/70 text-rose-200 text-[11px]">Stop</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Lift Exercises -->
+      <template x-if="workoutData && workoutData.workout_type === 'lift'">
+        <div class="space-y-3">
+          <template x-for="(ex, exIdx) in workoutExercises" :key="ex.uid">
+            <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h3 class="text-sm font-bold" x-text="ex.exercise_name"></h3>
+                  <div class="text-[11px] text-slate-400"
+                    x-text="`${ex.target_sets} sets × ${ex.target_reps} · Rest ${ex.rest_sec}s`"></div>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" @click="swapExercise(exIdx)"
+                    class="px-2.5 py-1 rounded-lg bg-slate-800 text-sky-300 text-xs font-semibold">Swap</button>
+                  <button type="button" @click="openSkipModal('exercise', ex.exercise_name)"
+                    class="px-2.5 py-1 rounded-lg bg-slate-800 text-rose-300 text-xs font-semibold">Skip</button>
+                </div>
+              </div>
+
+              <!-- Per-Set Logger Rows -->
+              <div class="space-y-2">
+                <template x-for="setRow in ex.sets" :key="setRow.set_number">
+                  <div class="flex items-center gap-1.5 p-2 rounded-xl border"
+                    :class="setRow.saved ? 'bg-emerald-950/30 border-emerald-800/70' : 'bg-slate-950/70 border-slate-800'">
+                    <span class="text-xs font-mono text-slate-400 w-7" x-text="`S${setRow.set_number}`"></span>
+                    <button type="button" @click="setRow.is_bodyweight = !setRow.is_bodyweight"
+                      :class="setRow.is_bodyweight ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400'"
+                      class="px-2 py-1 rounded-lg text-[11px] font-bold">BW</button>
+
+                    <template x-if="!setRow.is_bodyweight">
+                      <div class="flex items-center gap-1 flex-1">
+                        <button type="button" @click="setRow.weight_lbs = Math.max(0, (Number(setRow.weight_lbs) || 0) - 5)"
+                          class="px-1.5 py-1 rounded bg-slate-800 text-xs">-5</button>
+                        <input type="number" step="2.5" x-model.number="setRow.weight_lbs" placeholder="lbs"
+                          class="w-16 rounded-lg bg-slate-900 border border-slate-700 px-2 py-1 text-xs text-center" />
+                        <button type="button" @click="setRow.weight_lbs = (Number(setRow.weight_lbs) || 0) + 5"
+                          class="px-1.5 py-1 rounded bg-slate-800 text-xs">+5</button>
+                      </div>
+                    </template>
+                    <template x-if="setRow.is_bodyweight">
+                      <div class="flex-1 text-xs text-emerald-400 font-medium px-2">Bodyweight</div>
+                    </template>
+
+                    <input type="number" x-model.number="setRow.reps" placeholder="reps"
+                      class="w-14 rounded-lg bg-slate-900 border border-slate-700 px-2 py-1 text-xs text-center" />
+
+                    <button type="button" @click="saveSet(ex, setRow)"
+                      class="px-2.5 py-1 rounded-lg text-xs font-semibold"
+                      :class="setRow.saved ? 'bg-emerald-500 text-slate-950' : 'bg-sky-600 text-white'"
+                      x-text="setRow.saved ? 'Logged' : 'Log'"></button>
+                  </div>
+                </template>
+              </div>
+            </section>
+          </template>
+        </div>
+      </template>
+
+      <!-- Cardio & Rest Fallback (Cardio Logger enhanced in PR #6) -->
+      <template x-if="workoutData && workoutData.workout_type === 'cardio'">
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-2">
+          <div class="text-sm font-semibold">Cardio Session Scheduled</div>
+          <p class="text-xs text-slate-400" x-text="workoutData.notes || 'Treadmill logger coming in PR #6.'"></p>
+        </section>
+      </template>
+
+      <template x-if="workoutData && workoutData.workout_type === 'rest'">
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 text-center space-y-1">
+          <div class="text-sm font-semibold text-emerald-400">Active Recovery Day</div>
+          <p class="text-xs text-slate-400" x-text="workoutData.notes || 'Take a light walk and hit your protein target.'"></p>
+        </section>
+      </template>
     </main>
 
     <!-- TREND TAB (Implemented in PR #8) -->
@@ -243,6 +358,10 @@
     function ironLedgerApp() {
       return {
         tab: 'today',
+        selectedDow: (new Date().getDay() + 6) % 7,
+        workoutData: null,
+        workoutExercises: [],
+        restTimer: { remaining: 0, intervalId: null },
         todayData: {
           checklist: [],
           completion: { done: 0, skipped: 0, pending: 0, total: 0, pct: 0 },
@@ -266,8 +385,86 @@
           ];
         },
         async init() {
-          window.addEventListener('switch-tab', (e) => { this.tab = e.detail; });
-          await this.loadToday();
+          window.addEventListener('switch-tab', (e) => {
+            this.tab = e.detail;
+            if (this.tab === 'workout' && !this.workoutData) {
+              this.loadWorkout(this.selectedDow);
+            }
+          });
+          await Promise.all([this.loadToday(), this.loadWorkout(this.selectedDow)]);
+        },
+        async loadWorkout(dow) {
+          const res = await fetch(`/api/workouts/today?day_of_week=${dow}`);
+          const data = await res.json();
+          this.workoutData = data.workout;
+          this.workoutExercises = (data.workout?.exercises || []).map((ex, idx) => {
+            const loggedMap = {};
+            for (const s of (ex.logged_today || [])) {
+              loggedMap[s.set_number] = s;
+            }
+            const sets = [];
+            for (let n = 1; n <= ex.target_sets; n++) {
+              const existing = loggedMap[n];
+              sets.push({
+                set_number: n,
+                weight_lbs: existing ? existing.weight_lbs : (ex.last_weight_lbs ?? 0),
+                reps: existing ? existing.reps : (ex.last_reps ?? 8),
+                is_bodyweight: existing ? Boolean(existing.is_bodyweight) : Boolean(ex.is_bodyweight),
+                saved: Boolean(existing)
+              });
+            }
+            return { ...ex, uid: `${dow}-${idx}-${ex.exercise_name}`, sets };
+          });
+        },
+        async saveSet(ex, setRow) {
+          const res = await fetch('/api/workouts/sets', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              workout_name: this.workoutData.workout_name,
+              exercise_name: ex.exercise_name,
+              set_number: setRow.set_number,
+              reps: Number(setRow.reps) || 0,
+              weight_lbs: setRow.is_bodyweight ? null : Number(setRow.weight_lbs),
+              is_bodyweight: Boolean(setRow.is_bodyweight),
+              status: 'completed'
+            })
+          });
+          if (res.ok) {
+            setRow.saved = true;
+            this.startRestTimer(ex.rest_sec || 90);
+          }
+        },
+        swapExercise(idx) {
+          const current = this.workoutExercises[idx];
+          const replacement = window.prompt(`Swap "${current.exercise_name}" for today only (does not count as a skip):`, current.exercise_name);
+          if (replacement && replacement.trim()) {
+            current.exercise_name = replacement.trim();
+            current.uid = `${this.selectedDow}-${idx}-${replacement.trim()}-${Date.now()}`;
+          }
+        },
+        startRestTimer(seconds) {
+          this.stopRestTimer();
+          this.restTimer.remaining = seconds;
+          this.restTimer.intervalId = setInterval(() => {
+            if (this.restTimer.remaining <= 1) {
+              this.stopRestTimer();
+            } else {
+              this.restTimer.remaining--;
+            }
+          }, 1000);
+        },
+        stopRestTimer() {
+          if (this.restTimer.intervalId) {
+            clearInterval(this.restTimer.intervalId);
+            this.restTimer.intervalId = null;
+          }
+          this.restTimer.remaining = 0;
+        },
+        formatTimer(sec) {
+          const m = Math.floor(sec / 60);
+          const s = sec % 60;
+          return `${m}:${String(s).padStart(2, '0')}`;
         },
         async loadToday() {
           const res = await fetch('/api/today');
