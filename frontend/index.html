@@ -247,11 +247,105 @@
         </div>
       </template>
 
-      <!-- Cardio & Rest Fallback (Cardio Logger enhanced in PR #6) -->
+      <!-- Treadmill & Cardio Logger (Zone 2 & HIIT Sprints) -->
       <template x-if="workoutData && workoutData.workout_type === 'cardio'">
-        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-2">
-          <div class="text-sm font-semibold">Cardio Session Scheduled</div>
-          <p class="text-xs text-slate-400" x-text="workoutData.notes || 'Treadmill logger coming in PR #6.'"></p>
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="text-sm font-bold" x-text="cardioForm.session_type === 'sprints' ? 'Treadmill Sprint Intervals (HIIT)' : 'Treadmill Steady-State (Zone 2)'"></div>
+              <p class="text-xs text-slate-400 mt-0.5" x-text="workoutData.notes"></p>
+            </div>
+            <select x-model="cardioForm.session_type"
+              class="rounded-lg bg-slate-950 border border-slate-700 px-2 py-1 text-xs">
+              <option value="zone2">Zone 2</option>
+              <option value="sprints">Sprints</option>
+              <option value="walk">Walk</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <label class="block text-slate-400 mb-1">Duration (min)</label>
+              <input type="number" step="1" x-model.number="cardioForm.duration_min"
+                class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Incline (%)</label>
+              <input type="number" step="0.5" x-model.number="cardioForm.incline_pct"
+                class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+            </div>
+
+            <template x-if="cardioForm.session_type !== 'sprints'">
+              <div>
+                <label class="block text-slate-400 mb-1">Speed (mph)</label>
+                <input type="number" step="0.1" x-model.number="cardioForm.speed"
+                  class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+              </div>
+            </template>
+            <template x-if="cardioForm.session_type !== 'sprints'">
+              <div>
+                <label class="block text-slate-400 mb-1">Distance (mi, opt)</label>
+                <input type="number" step="0.1" x-model.number="cardioForm.distance" placeholder="Auto"
+                  class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+              </div>
+            </template>
+
+            <template x-if="cardioForm.session_type === 'sprints'">
+              <div>
+                <label class="block text-slate-400 mb-1">Sprint Speed (mph)</label>
+                <input type="number" step="0.1" x-model.number="cardioForm.sprint_speed"
+                  class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+              </div>
+            </template>
+            <template x-if="cardioForm.session_type === 'sprints'">
+              <div>
+                <label class="block text-slate-400 mb-1">Recovery Speed (mph)</label>
+                <input type="number" step="0.1" x-model.number="cardioForm.recovery_speed"
+                  class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+              </div>
+            </template>
+            <template x-if="cardioForm.session_type === 'sprints'">
+              <div>
+                <label class="block text-slate-400 mb-1">Rounds</label>
+                <input type="number" x-model.number="cardioForm.rounds"
+                  class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+              </div>
+            </template>
+            <template x-if="cardioForm.session_type === 'sprints'">
+              <div class="grid grid-cols-2 gap-1.5">
+                <div>
+                  <label class="block text-slate-400 mb-1">Work (s)</label>
+                  <input type="number" x-model.number="cardioForm.work_sec"
+                    class="w-full rounded-xl bg-slate-950 border border-slate-700 px-2 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-slate-400 mb-1">Rest (s)</label>
+                  <input type="number" x-model.number="cardioForm.rest_sec"
+                    class="w-full rounded-xl bg-slate-950 border border-slate-700 px-2 py-2 text-sm" />
+                </div>
+              </div>
+            </template>
+
+            <div>
+              <label class="block text-slate-400 mb-1">Avg HR (bpm, opt)</label>
+              <input type="number" x-model.number="cardioForm.avg_hr" placeholder="140"
+                class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Notes</label>
+              <input type="text" x-model="cardioForm.notes" placeholder="Felt strong"
+                class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between pt-2">
+            <span class="text-xs text-emerald-400" x-text="cardioFeedback"></span>
+            <button type="button" @click="saveCardio()"
+              class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-semibold">
+              Log Cardio Session
+            </button>
+          </div>
         </section>
       </template>
 
@@ -361,6 +455,8 @@
         selectedDow: (new Date().getDay() + 6) % 7,
         workoutData: null,
         workoutExercises: [],
+        cardioForm: { session_type: 'zone2', duration_min: 40, speed: 5.5, incline_pct: 1.5, distance: null, avg_hr: null, rounds: 7, sprint_speed: 9.5, recovery_speed: 3.5, work_sec: 30, rest_sec: 90, notes: '' },
+        cardioFeedback: '',
         restTimer: { remaining: 0, intervalId: null },
         todayData: {
           checklist: [],
@@ -397,6 +493,24 @@
           const res = await fetch(`/api/workouts/today?day_of_week=${dow}`);
           const data = await res.json();
           this.workoutData = data.workout;
+          if (data.workout?.cardio_prefill) {
+            const p = data.workout.cardio_prefill;
+            this.cardioForm = {
+              session_type: p.session_type || 'zone2',
+              duration_min: p.duration_min ?? 35,
+              speed: p.speed ?? 5.5,
+              incline_pct: p.incline_pct ?? 1.5,
+              distance: null,
+              avg_hr: p.avg_hr ?? null,
+              rounds: p.rounds ?? 7,
+              sprint_speed: p.sprint_speed ?? 9.5,
+              recovery_speed: p.recovery_speed ?? 3.5,
+              work_sec: p.work_sec ?? 30,
+              rest_sec: p.rest_sec ?? 90,
+              notes: ''
+            };
+          }
+          this.cardioFeedback = '';
           this.workoutExercises = (data.workout?.exercises || []).map((ex, idx) => {
             const loggedMap = {};
             for (const s of (ex.logged_today || [])) {
@@ -433,6 +547,20 @@
           if (res.ok) {
             setRow.saved = true;
             this.startRestTimer(ex.rest_sec || 90);
+          }
+        },
+        async saveCardio() {
+          const payload = { ...this.cardioForm };
+          if (!payload.distance) payload.distance = null;
+          if (!payload.avg_hr) payload.avg_hr = null;
+          const res = await fetch('/api/cardio/log', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (res.ok) {
+            const data = await res.json();
+            this.cardioFeedback = `Logged! ${data.distance ? data.distance + ' mi ' : ''}${data.pace ? '(' + data.pace + ')' : ''}`;
           }
         },
         swapExercise(idx) {
