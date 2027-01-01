@@ -1,12 +1,15 @@
 """FastAPI entrypoint and health diagnostics for IronLedger."""
 
+from contextlib import asynccontextmanager
 import sqlite3
 from pathlib import Path
+from typing import AsyncIterator
 
 import httpx
 from fastapi import Depends, FastAPI
 
 from backend.config import Settings, get_settings
+from backend.db import init_schema
 
 
 def is_db_initialized(db_path: str) -> bool:
@@ -37,12 +40,21 @@ async def check_ollama_reachable(settings: Settings) -> bool:
         return False
 
 
-def create_app() -> FastAPI:
+def create_app(settings_override: Settings | None = None) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        active = settings_override or get_settings()
+        init_schema(active.db_path)
+        yield
+
     app = FastAPI(
         title="IronLedger",
         description="Self-hosted personal fitness, nutrition, and accountability tracker.",
         version="0.1.0",
+        lifespan=lifespan,
     )
+    if settings_override is not None:
+        app.dependency_overrides[get_settings] = lambda: settings_override
 
     @app.get("/api/health")
     async def health(settings: Settings = Depends(get_settings)) -> dict:

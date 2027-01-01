@@ -1,0 +1,102 @@
+{
+  "key": "ppl_6day",
+  "name": "Push / Pull / Legs (6 Day)",
+  "description": "Classic 6-day Push/Pull/Legs hypertrophy split with Sunday recovery.",
+  "days": [
+    {
+      "day_of_week": 0,
+      "day_name": "Monday",
+      "workout_name": "Push A",
+      "focus": "Chest / Shoulders / Triceps",
+      "workout_type": "lift",
+      "est_duration_min": 50,
+      "exercises": [
+        { "exercise_name": "Flat BB/DB Bench", "target_sets": 3, "target_reps": "6-8", "rest_sec": 150, "is_bodyweight": false },
+        { "exercise_name": "Seated DB OHP", "target_sets": 3, "target_reps": "8-10", "rest_sec": 120, "is_bodyweight": false },
+        { "exercise_name": "Incline DB Press", "target_sets": 3, "target_reps": "8-10", "rest_sec": 90, "is_bodyweight": false },
+        { "exercise_name": "Lateral Raises", "target_sets": 3, "target_reps": "12-15", "rest_sec": 60, "is_bodyweight": false },
+        { "exercise_name": "Triceps Rope Pushdowns", "target_sets": 3, "target_reps": "12-15", "rest_sec": 60, "is_bodyweight": false }
+      ]
+    },
+    {
+      "day_of_week": 1,
+      "day_name": "Tuesday",
+      "workout_name": "Pull A",
+      "focus": "Back / Biceps / Rear Delts",
+      "workout_type": "lift",
+      "est_duration_min": 50,
+      "exercises": [
+        { "exercise_name": "Pull-Ups / Lat Pulldown", "target_sets": 3, "target_reps": "8-10", "rest_sec": 150, "is_bodyweight": true },
+        { "exercise_name": "Seated Cable Row", "target_sets": 3, "target_reps": "8-10", "rest_sec": 120, "is_bodyweight": false },
+        { "exercise_name": "Face Pulls", "target_sets": 3, "target_reps": "15", "rest_sec": 60, "is_bodyweight": false },
+        { "exercise_name": "Incline DB Curls", "target_sets": 3, "target_reps": "10-12", "rest_sec": 60, "is_bodyweight": false }
+      ]
+    },
+    {
+      "day_of_week": 2,
+      "day_name": "Wednesday",
+      "workout_name": "Legs A",
+      "focus": "Quad / Squat",
+      "workout_type": "lift",
+      "est_duration_min": 50,
+      "exercises": [
+        { "exercise_name": "Barbell / Goblet Squat", "target_sets": 3, "target_reps": "6-8", "rest_sec": 180, "is_bodyweight": false },
+        { "exercise_name": "Romanian Deadlift (RDL)", "target_sets": 3, "target_reps": "8-10", "rest_sec": 150, "is_bodyweight": false },
+        { "exercise_name": "Walking Lunges / BSS", "target_sets": 3, "target_reps": "10/leg", "rest_sec": 90, "is_bodyweight": false },
+        { "exercise_name": "Standing Calf Raises", "target_sets": 3, "target_reps": "12-15", "rest_sec": 60, "is_bodyweight": false }
+      ]
+    },
+    {
+      "day_of_week": 3,
+      "day_name": "Thursday",
+      "workout_name": "Push B",
+      "focus": "Incline / Hypertrophy",
+      "workout_type": "lift",
+      "est_duration_min": 50,
+      "exercises": [
+        { "exercise_name": "Incline DB/BB Bench", "target_sets": 3, "target_reps": "8-10", "rest_sec": 150, "is_bodyweight": false },
+        { "exercise_name": "Dips / Cable Flyes", "target_sets": 3, "target_reps": "10-12", "rest_sec": 90, "is_bodyweight": true },
+        { "exercise_name": "Lateral Raises", "target_sets": 3, "target_reps": "12-15", "rest_sec": 60, "is_bodyweight": false },
+        { "exercise_name": "Overhead Triceps Ext", "target_sets": 3, "target_reps": "12-15", "rest_sec": 60, "is_bodyweight": false }
+      ]
+    },
+    {
+      "day_of_week": 4,
+      "day_name": "Friday",
+      "workout_name": "Pull B",
+      "focus": "Thickness / Row",
+      "workout_type": "lift",
+      "est_duration_min": 50,
+      "exercises": [
+        { "exercise_name": "Single-Arm DB Row", "target_sets": 3, "target_reps": "8-10/side", "rest_sec": 120, "is_bodyweight": false },
+        { "exercise_name": "Pull-Ups / Lat Pulldown", "target_sets": 3, "target_reps": "8-10", "rest_sec": 120, "is_bodyweight": true },
+        { "exercise_name": "Face Pulls", "target_sets": 3, "target_reps": "15", "rest_sec": 60, "is_bodyweight": false },
+        { "exercise_name": "Hammer Curls", "target_sets": 3, "target_reps": "10-12", "rest_sec": 60, "is_bodyweight": false }
+      ]
+    },
+    {
+      "day_of_week": 5,
+      "day_name": "Saturday",
+      "workout_name": "Legs B",
+      "focus": "Hinge / Posterior",
+      "workout_type": "lift",
+      "est_duration_min": 50,
+      "exercises": [
+        { "exercise_name": "Deadlift", "target_sets": 3, "target_reps": "5-6", "rest_sec": 180, "is_bodyweight": false },
+        { "exercise_name": "Leg Press / Front Squat", "target_sets": 3, "target_reps": "8-10", "rest_sec": 150, "is_bodyweight": false },
+        { "exercise_name": "Leg Curl", "target_sets": 3, "target_reps": "10-12", "rest_sec": 75, "is_bodyweight": false },
+        { "exercise_name": "Hanging Leg Raises / Plank", "target_sets": 3, "target_reps": "12-15", "rest_sec": 60, "is_bodyweight": true }
+      ]
+    },
+    {
+      "day_of_week": 6,
+      "day_name": "Sunday",
+      "workout_name": "Rest / Light Walk",
+      "focus": "Recovery",
+      "workout_type": "rest",
+      "est_duration_min": 30,
+      "notes": "Recovery day.",
+      "exercises": []
+    }
+  ]
+}
