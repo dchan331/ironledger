@@ -437,10 +437,150 @@
       </template>
     </main>
 
-    <!-- TREND TAB (Implemented in PR #8) -->
-    <main x-show="tab === 'trend'" class="bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-2">
-      <h2 class="text-base font-semibold">Weight Trends & AI Coach</h2>
-      <p class="text-xs text-slate-400">7-day rolling weight chart, skip breakdown, and local Ollama coach coming in PR #8.</p>
+    <!-- TREND TAB -->
+    <main x-show="tab === 'trend'" class="space-y-4">
+      <!-- Morning Weigh-In Quick Input -->
+      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold">Morning Weigh-In</h2>
+          <span class="text-xs text-emerald-400"
+            x-text="trendsData.latest_rolling_avg ? `7d avg: ${trendsData.latest_rolling_avg} lbs` : ''"></span>
+        </div>
+        <div class="flex gap-2">
+          <input type="number" step="0.1" x-model.number="weighInInput" placeholder="e.g. 171.6"
+            class="w-32 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+          <input type="text" x-model="weighInNotes" placeholder="Notes (opt)"
+            class="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+          <button type="button" @click="saveWeighIn()"
+            class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold">Log</button>
+        </div>
+      </section>
+
+      <!-- 7-Day Rolling Weight Trend Chart -->
+      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-sm font-semibold">Weight Trend (30 Days)</h2>
+            <div class="text-[11px] text-slate-400">Slate dots = raw · Emerald line = 7-day rolling avg</div>
+          </div>
+          <span class="text-xs font-semibold px-2 py-0.5 rounded-lg"
+            :class="(trendsData.weekly_delta_lbs ?? 0) <= 0 ? 'bg-emerald-950 text-emerald-300' : 'bg-amber-950 text-amber-300'"
+            x-show="trendsData.weekly_delta_lbs !== null && trendsData.weekly_delta_lbs !== undefined"
+            x-text="`${trendsData.weekly_delta_lbs > 0 ? '+' : ''}${trendsData.weekly_delta_lbs} lb / 7d`"></span>
+        </div>
+
+        <template x-if="trendsData.plateau_flag">
+          <div class="p-2.5 rounded-xl bg-amber-950/60 border border-amber-700/70 text-amber-200 text-xs"
+            x-text="trendsData.plateau_message"></div>
+        </template>
+
+        <template x-if="weightChart.points.length > 0">
+          <div class="bg-slate-950 rounded-xl p-2 border border-slate-800">
+            <svg viewBox="0 0 320 130" class="w-full h-36 overflow-visible">
+              <polyline fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+                :points="weightChart.avgPolyline"></polyline>
+              <template x-for="pt in weightChart.points" :key="pt.date">
+                <circle :cx="pt.x" :cy="pt.rawY" r="3" fill="#94a3b8"></circle>
+              </template>
+            </svg>
+            <div class="flex justify-between text-[10px] text-slate-500 px-1 mt-1">
+              <span x-text="weightChart.minLabel"></span>
+              <span x-text="weightChart.maxLabel"></span>
+            </div>
+          </div>
+        </template>
+      </section>
+
+      <!-- Accountability & Skip Log Panel -->
+      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold">Accountability & Skip Log (30d)</h2>
+          <span class="text-xs font-semibold text-emerald-400"
+            x-text="`${accountabilityData.completion_pct || 0}% complete`"></span>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+            <div class="text-lg font-bold text-emerald-400" x-text="accountabilityData.streak_days || 0"></div>
+            <div class="text-[11px] text-slate-400">All-Done Streak</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+            <div class="text-lg font-bold text-rose-400" x-text="accountabilityData.skips_7d || 0"></div>
+            <div class="text-[11px] text-slate-400">Skips (7d)</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+            <div class="text-lg font-bold text-amber-300" x-text="accountabilityData.skips_30d || 0"></div>
+            <div class="text-[11px] text-slate-400">Skips (30d)</div>
+          </div>
+        </div>
+
+        <template x-if="accountabilityData.by_category && accountabilityData.by_category.length">
+          <div class="flex flex-wrap gap-1.5">
+            <template x-for="cat in accountabilityData.by_category" :key="cat.category">
+              <span class="text-[11px] px-2.5 py-1 rounded-full bg-rose-950/60 border border-rose-800/60 text-rose-200"
+                x-text="`${cat.category}: ${cat.count}x`"></span>
+            </template>
+          </div>
+        </template>
+
+        <div class="space-y-1.5 max-h-44 overflow-y-auto">
+          <template x-for="sk in (accountabilityData.recent_skips || []).slice(0, 8)" :key="sk.id">
+            <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs">
+              <div class="flex justify-between">
+                <span class="font-semibold text-slate-200" x-text="sk.item_name"></span>
+                <span class="text-slate-500" x-text="sk.date"></span>
+              </div>
+              <div class="text-rose-400 text-[11px]" x-text="sk.reason_category"></div>
+              <div class="text-slate-400 mt-0.5" x-text="sk.reason_text"></div>
+            </div>
+          </template>
+        </div>
+      </section>
+
+      <!-- Ask My Coach (21-Day Grounded Local Ollama) -->
+      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div>
+          <h2 class="text-sm font-semibold">Ask My Coach</h2>
+          <p class="text-[11px] text-slate-400">Grounded in your profile, baseline lifts, and last 21 days of logs & skips.</p>
+        </div>
+        <div class="flex gap-2">
+          <input type="text" x-model="coachQuestion" @keydown.enter="askCoach()"
+            placeholder="How are my skips affecting my cut?"
+            class="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+          <button type="button" @click="askCoach()" :disabled="coachLoading || coachQuestion.trim().length < 2"
+            class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-slate-950 text-xs font-bold"
+            x-text="coachLoading ? '...' : 'Ask'"></button>
+        </div>
+        <template x-if="coachAnswer">
+          <div class="p-3.5 rounded-xl bg-slate-950 border border-sky-800/60 text-xs text-slate-200 whitespace-pre-line leading-relaxed"
+            x-text="coachAnswer"></div>
+        </template>
+      </section>
+
+      <!-- Food Memory (known_items) -->
+      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold">Food Memory (Staples)</h2>
+          <span class="text-xs text-slate-400" x-text="`${knownItems.length} saved`"></span>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <input type="text" x-model="newFood.name" placeholder="Food name" class="col-span-2 rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5" />
+          <input type="number" x-model.number="newFood.calories" placeholder="Calories" class="rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5" />
+          <input type="number" x-model.number="newFood.protein_g" placeholder="Protein (g)" class="rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5" />
+          <input type="number" x-model.number="newFood.carbs_g" placeholder="Carbs (g)" class="rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5" />
+          <input type="number" x-model.number="newFood.caffeine_mg" placeholder="Caffeine (mg)" class="rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5" />
+        </div>
+        <button type="button" @click="addKnownFood()"
+          class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold">Save Food Staple</button>
+        <div class="space-y-1 max-h-40 overflow-y-auto text-xs">
+          <template x-for="f in knownItems" :key="f.id">
+            <div class="flex justify-between p-2 rounded-lg bg-slate-950 border border-slate-800">
+              <span class="font-medium" x-text="f.name"></span>
+              <span class="text-slate-400" x-text="`${f.calories} kcal · ${f.protein_g}g P${f.caffeine_mg ? ' · ' + f.caffeine_mg + 'mg' : ''}`"></span>
+            </div>
+          </template>
+        </div>
+      </section>
     </main>
 
     <!-- Mandatory Skip Reason Modal (No Silent Skips) -->
@@ -542,6 +682,15 @@
         checkinError: '',
         checkinDraft: null,
         checkinJournalId: null,
+        weighInInput: null,
+        weighInNotes: '',
+        trendsData: { points: [] },
+        accountabilityData: {},
+        knownItems: [],
+        newFood: { name: '', serving_desc: '1 serving', calories: null, protein_g: 0, carbs_g: 0, fat_g: 0, caffeine_mg: 0 },
+        coachQuestion: '',
+        coachAnswer: '',
+        coachLoading: false,
         restTimer: { remaining: 0, intervalId: null },
         todayData: {
           checklist: [],
@@ -553,6 +702,26 @@
         closeoutModal: { open: false },
         get pendingChecklist() {
           return (this.todayData.checklist || []).filter(i => i.status === 'pending');
+        },
+        get weightChart() {
+          const pts = this.trendsData?.points || [];
+          if (!pts.length) return { points: [], avgPolyline: '', minLabel: '', maxLabel: '' };
+          const allVals = pts.flatMap(p => [p.weight_lbs, p.rolling_7d_avg]);
+          const minW = Math.min(...allVals) - 0.5;
+          const maxW = Math.max(...allVals) + 0.5;
+          const span = Math.max(1, maxW - minW);
+          const mapped = pts.map((p, i) => {
+            const x = pts.length === 1 ? 160 : 12 + (i / (pts.length - 1)) * 296;
+            const rawY = 118 - ((p.weight_lbs - minW) / span) * 106;
+            const avgY = 118 - ((p.rolling_7d_avg - minW) / span) * 106;
+            return { ...p, x: Number(x.toFixed(1)), rawY: Number(rawY.toFixed(1)), avgY: Number(avgY.toFixed(1)) };
+          });
+          return {
+            points: mapped,
+            avgPolyline: mapped.map(p => `${p.x},${p.avgY}`).join(' '),
+            minLabel: `${pts[0].date} (low ${(minW + 0.5).toFixed(1)} lbs)`,
+            maxLabel: `${pts[pts.length - 1].date} (high ${(maxW - 0.5).toFixed(1)} lbs)`
+          };
         },
         get macroBars() {
           const t = this.todayData.targets || {};
@@ -570,9 +739,60 @@
             this.tab = e.detail;
             if (this.tab === 'workout' && !this.workoutData) {
               this.loadWorkout(this.selectedDow);
+            } else if (this.tab === 'trend') {
+              this.loadTrendsAndAccountability();
             }
           });
-          await Promise.all([this.loadToday(), this.loadWorkout(this.selectedDow)]);
+          await Promise.all([this.loadToday(), this.loadWorkout(this.selectedDow), this.loadTrendsAndAccountability()]);
+        },
+        async loadTrendsAndAccountability() {
+          const [tRes, aRes, kRes] = await Promise.all([
+            fetch('/api/trends?days=30'),
+            fetch('/api/accountability?days=30'),
+            fetch('/api/known-items')
+          ]);
+          this.trendsData = await tRes.json();
+          this.accountabilityData = await aRes.json();
+          this.knownItems = (await kRes.json()).items || [];
+        },
+        async saveWeighIn() {
+          if (!this.weighInInput) return;
+          const res = await fetch('/api/weighin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ weight_lbs: Number(this.weighInInput), notes: this.weighInNotes })
+          });
+          if (res.ok) {
+            this.weighInInput = null;
+            this.weighInNotes = '';
+            await this.loadTrendsAndAccountability();
+          }
+        },
+        async askCoach() {
+          this.coachLoading = true;
+          try {
+            const res = await fetch('/api/ask', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ question: this.coachQuestion })
+            });
+            const data = await res.json();
+            this.coachAnswer = res.ok ? data.answer : (data.detail || 'Coach unavailable.');
+          } finally {
+            this.coachLoading = false;
+          }
+        },
+        async addKnownFood() {
+          if (!this.newFood.name.trim() || this.newFood.calories === null) return;
+          const res = await fetch('/api/known-items', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(this.newFood)
+          });
+          if (res.ok) {
+            this.newFood = { name: '', serving_desc: '1 serving', calories: null, protein_g: 0, carbs_g: 0, fat_g: 0, caffeine_mg: 0 };
+            await this.loadTrendsAndAccountability();
+          }
         },
         async loadWorkout(dow) {
           const res = await fetch(`/api/workouts/today?day_of_week=${dow}`);

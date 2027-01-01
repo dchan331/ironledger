@@ -15,6 +15,7 @@ from backend.routers.accountability import router as accountability_router
 from backend.routers.cardio import router as cardio_router
 from backend.routers.checkin import router as checkin_router
 from backend.routers.setup import router as setup_router
+from backend.routers.trends import router as trends_router
 from backend.routers.workouts import router as workouts_router
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
@@ -69,6 +70,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(workouts_router)
     app.include_router(cardio_router)
     app.include_router(checkin_router)
+    app.include_router(trends_router)
 
     @app.get("/manifest.json")
     async def manifest() -> FileResponse:
