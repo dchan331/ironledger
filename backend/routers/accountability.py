@@ -35,6 +35,111 @@ SKIP_CATEGORIES: tuple[str, ...] = (
     "Other",
 )
 
+WEEKDAY_NAMES: tuple[str, ...] = (
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+)
+
+
+class WeighInDayRequest(BaseModel):
+    day_of_week: int = Field(..., ge=0, le=6)
+
+
+def get_weighin_day_of_week(conn: sqlite3.Connection) -> int:
+    """Return configured weekly weigh-in reminder weekday (0=Mon..6=Sun, default 0)."""
+    row = conn.execute(
+        "SELECT value FROM app_meta WHERE key = 'weighin_day_of_week'"
+    ).fetchone()
+    if row:
+        try:
+            val = int(row["value"])
+            if 0 <= val <= 6:
+                return val
+        except ValueError:
+            pass
+    return 0
+
+
+def evaluate_implied_checklist(
+    conn: sqlite3.Connection,
+    ref_iso: str,
+    totals: dict[str, Any],
+    targets: Optional[dict[str, Any]],
+) -> dict[str, dict[str, str]]:
+    """Derive checklist completion automatically from workouts, weigh-ins, and nutrition logs."""
+    implied: dict[str, dict[str, str]] = {}
+
+    # 1. Morning Workout: implied done if any completed lift or cardio logged today
+    has_completed_workout = conn.execute(
+        "SELECT 1 FROM workout_logs WHERE date = ? AND status IN ('completed', 'partial') LIMIT 1",
+        (ref_iso,),
+    ).fetchone()
+    has_cardio = conn.execute(
+        "SELECT 1 FROM cardio_logs WHERE date = ? LIMIT 1",
+        (ref_iso,),
+    ).fetchone()
+    if has_completed_workout or has_cardio:
+        implied["morning_workout"] = {"status": "done", "reason": "Auto · Workout logged"}
+    else:
+        has_skipped_workout = conn.execute(
+            "SELECT 1 FROM workout_logs WHERE date = ? AND status = 'skipped' LIMIT 1",
+            (ref_iso,),
+        ).fetchone()
+        if has_skipped_workout:
+            implied["morning_workout"] = {"status": "skipped", "reason": "Auto · Workout skipped"}
+
+    # 2. Weekly Weigh-In: implied done if any weigh-in logged today
+    weighin = conn.execute(
+        "SELECT weight_lbs FROM weigh_ins WHERE date = ? ORDER BY id DESC LIMIT 1",
+        (ref_iso,),
+    ).fetchone()
+    if weighin:
+        implied["morning_weighin"] = {
+            "status": "done",
+            "reason": f"Auto · {weighin['weight_lbs']} lbs",
+        }
+
+    # 3. Post-Workout Protein Shake: implied done if post_workout meal or >=20g shake logged
+    post_protein = conn.execute(
+        """
+        SELECT description, protein_g FROM nutrition_logs
+        WHERE date = ?
+          AND (
+              meal_type = 'post_workout'
+              OR (lower(description) LIKE '%shake%' AND protein_g >= 15)
+              OR (lower(description) LIKE '%protein%' AND protein_g >= 20)
+          )
+        LIMIT 1
+        """,
+        (ref_iso,),
+    ).fetchone()
+    if post_protein:
+        implied["post_workout_protein"] = {
+            "status": "done",
+            "reason": f"Auto · {post_protein['description']}",
+        }
+
+    # 4. Hit Protein Target: implied done when today's protein meets/exceeds target
+    if targets and targets.get("protein_g") and totals.get("protein_g", 0) >= targets["protein_g"]:
+        implied["hit_protein"] = {
+            "status": "done",
+            "reason": f"Auto · {totals['protein_g']}g / {targets['protein_g']}g",
+        }
+
+    # 5. Wake Water: implied done when >=16 oz water logged today
+    if totals.get("water_oz", 0) >= 16:
+        implied["wake_water"] = {
+            "status": "done",
+            "reason": f"Auto · {totals['water_oz']} oz logged",
+        }
+
+    return implied
+
 
 class ChecklistUpdateRequest(BaseModel):
     item_key: str = Field(..., min_length=1)
@@ -157,9 +262,13 @@ def compute_accountability(
 
     # All-done streak: consecutive days (ending today if completed, else yesterday)
     # with at least 1 checklist item done, 0 pending/skipped checklist logs, and 0 skip_logs.
-    active_count = conn.execute(
-        "SELECT COUNT(*) FROM daily_checklist_items WHERE is_active = 1"
-    ).fetchone()[0]
+    active_items = conn.execute(
+        "SELECT item_key FROM daily_checklist_items WHERE is_active = 1"
+    ).fetchall()
+    active_keys = {r["item_key"] for r in active_items}
+    active_count = len(active_keys)
+    weighin_dow = get_weighin_day_of_week(conn)
+    has_weighin_item = "morning_weighin" in active_keys
 
     day_done_counts: dict[str, int] = defaultdict(int)
     day_non_done_counts: dict[str, int] = defaultdict(int)
@@ -181,8 +290,12 @@ def compute_accountability(
     def is_all_done_day(d_iso: str) -> bool:
         if d_iso in skip_dates or day_non_done_counts[d_iso] > 0:
             return False
-        if active_count > 0:
-            return day_done_counts[d_iso] >= active_count
+        d_obj = date.fromisoformat(d_iso)
+        expected = active_count
+        if has_weighin_item and d_obj.weekday() != weighin_dow:
+            expected = max(0, active_count - 1)
+        if expected > 0:
+            return day_done_counts[d_iso] >= expected
         return day_done_counts[d_iso] > 0
 
     streak_days = 0
@@ -256,7 +369,14 @@ def get_today(
         ).fetchone()
         scheduled_workout = dict(tpl_row) if tpl_row else None
 
-        # Merge active checklist items with today's log status
+        # Weekly weigh-in day & implied checklist items derived from today's logs
+        weighin_dow = get_weighin_day_of_week(conn)
+        is_weighin_day = ref.weekday() == weighin_dow
+        targets_dict = dict(targets_row) if targets_row else None
+        implied = evaluate_implied_checklist(conn, ref_iso, totals, targets_dict)
+        now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+        # Merge active checklist items with today's manual logs + implied logs
         items = conn.execute(
             "SELECT item_key, item_label, sort_order FROM daily_checklist_items WHERE is_active = 1 ORDER BY sort_order ASC, id ASC"
         ).fetchall()
@@ -269,12 +389,53 @@ def get_today(
         }
         checklist = []
         for item in items:
-            log_entry = logs.get(item["item_key"])
+            key = item["item_key"]
+            # Only remind weekly weigh-in on the configured day of the week
+            if key == "morning_weighin" and not is_weighin_day:
+                continue
+
+            log_entry = logs.get(key)
+            implied_info = implied.get(key)
+            status = log_entry["status"] if log_entry else "pending"
+            auto_completed = False
+            auto_reason: Optional[str] = None
+
+            if implied_info:
+                if status == "pending" or (status == "done" and implied_info["status"] == "done"):
+                    status = implied_info["status"]
+                    auto_completed = True
+                    auto_reason = implied_info["reason"]
+                    # Persist auto-derived done status so streaks & completion % stay accurate
+                    if not log_entry or log_entry["status"] != status:
+                        conn.execute(
+                            """
+                            INSERT INTO daily_checklist_logs (date, item_key, item_label, status, updated_at)
+                            VALUES (?, ?, ?, ?, ?)
+                            ON CONFLICT(date, item_key) DO UPDATE SET
+                                status = excluded.status,
+                                updated_at = excluded.updated_at
+                            """,
+                            (ref_iso, key, item["item_label"], status, now_iso),
+                        )
+
+            hint: Optional[str] = None
+            if key == "within_calories" and targets_dict:
+                diff = targets_dict["calories"] - totals["calories"]
+                hint = (
+                    f"{totals['calories']} / {targets_dict['calories']} kcal · on track"
+                    if diff >= 0
+                    else f"Over cap by {abs(diff)} kcal"
+                )
+
             checklist.append(
                 {
-                    "item_key": item["item_key"],
+                    "item_key": key,
                     "item_label": item["item_label"],
-                    "status": log_entry["status"] if log_entry else "pending",
+                    "status": status,
+                    "auto_completed": auto_completed,
+                    "auto_reason": auto_reason,
+                    "is_weekly": key == "morning_weighin",
+                    "hint": hint,
                     "updated_at": log_entry["updated_at"] if log_entry else None,
                 }
             )
@@ -295,7 +456,7 @@ def get_today(
     return {
         "date": ref_iso,
         "profile": dict(profile_row) if profile_row else None,
-        "targets": dict(targets_row) if targets_row else None,
+        "targets": targets_dict,
         "totals": totals,
         "meals": meal_rows,
         "scheduled_workout": scheduled_workout,
@@ -304,6 +465,27 @@ def get_today(
         "streak_days": accountability["streak_days"],
         "accountability_banner": accountability["banner"],
         "skip_categories": list(SKIP_CATEGORIES),
+        "weighin_day_of_week": weighin_dow,
+        "weighin_day_name": WEEKDAY_NAMES[weighin_dow],
+        "is_weighin_day": is_weighin_day,
+    }
+
+
+@router.put("/checklist/weighin-day")
+def set_weighin_day(
+    req: WeighInDayRequest,
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    """Update the fixed weekly day on which the weigh-in reminder appears."""
+    with db_session(settings.db_path) as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO app_meta (key, value) VALUES ('weighin_day_of_week', ?)",
+            (str(req.day_of_week),),
+        )
+    return {
+        "ok": True,
+        "weighin_day_of_week": req.day_of_week,
+        "weighin_day_name": WEEKDAY_NAMES[req.day_of_week],
     }
 
 
