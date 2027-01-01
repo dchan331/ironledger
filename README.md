@@ -40,12 +40,12 @@ Other CLI initialization modes:
 
 ## Core Features
 
-- **Zero Hardcoded Personal Data:** Clean JSON presets in `presets/` (`upper_lower_4day`, `ppl`, `full_body`, `default_foods`, `default_checklist`) paired with a deterministic Mifflin-St Jeor calculator.
+- **Zero Hardcoded Personal Data:** Clean JSON presets in `presets/` (`upper_lower_4day`, `ppl`, `full_body`, `default_checklist`) paired with a deterministic Mifflin-St Jeor calculator.
 - **No Silent Skips Accountability:** Marking any checklist habit, workout, or exercise as skipped requires an excuse category + ≥5-character reason (enforced in UI, API, and SQLite `CHECK` constraint), powering all-done streaks, End-of-Day Closeout, and blunt **Reality Check** banners.
 - **Per-Set Lifting Logger:** Automatically pre-fills working weight & reps from your most recent completed set (falling back to `baseline_lifts`), with `-5`/`+5` buttons, a first-class `BW` toggle, built-in rest timer, and skip-free one-off **Swap Exercise**.
 - **Treadmill & Cardio Logger:** Dedicated Zone 2 steady-state and HIIT sprint interval forms (speed, incline, duration, rounds, work/rest, avg HR) with automatic pace/distance math and last-session pre-fill.
 - **Natural-Language Check-In Parser:** Saves raw text to `journal_entries` *before* calling local Ollama with Pydantic `CheckInExtraction` JSON-schema structured outputs, rendering an editable **Confirm / Tweak Card** before committing to SQLite.
-- **7-Day Rolling Weight Trends & Local Coach:** Raw weigh-ins + 7-day rolling average SVG chart, automatic plateau detection, editable `known_items` food memory, and **Ask My Coach** (`/api/ask`) grounded in your last 21 days of SQLite data.
+- **7-Day Rolling Weight Trends & Local Coach:** Raw weigh-ins + 7-day rolling average SVG chart, automatic plateau detection, and **Ask My Coach** (`/api/ask`) grounded in your last 21 days of SQLite data.
 
 ---
 

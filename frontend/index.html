@@ -585,31 +585,6 @@
             x-text="coachAnswer"></div>
         </template>
       </section>
-
-      <!-- Food Memory (known_items) -->
-      <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
-        <div class="flex items-center justify-between">
-          <h2 class="text-sm font-semibold">Food Memory (Staples)</h2>
-          <span class="text-xs text-slate-400" x-text="`${knownItems.length} saved`"></span>
-        </div>
-        <div class="grid grid-cols-2 gap-2 text-xs">
-          <input type="text" x-model="newFood.name" placeholder="Food name" class="col-span-2 rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5" />
-          <input type="number" x-model.number="newFood.calories" placeholder="Calories" class="rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5" />
-          <input type="number" x-model.number="newFood.protein_g" placeholder="Protein (g)" class="rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5" />
-          <input type="number" x-model.number="newFood.carbs_g" placeholder="Carbs (g)" class="rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5" />
-          <input type="number" x-model.number="newFood.caffeine_mg" placeholder="Caffeine (mg)" class="rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5" />
-        </div>
-        <button type="button" @click="addKnownFood()"
-          class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold">Save Food Staple</button>
-        <div class="space-y-1 max-h-40 overflow-y-auto text-xs">
-          <template x-for="f in knownItems" :key="f.id">
-            <div class="flex justify-between p-2 rounded-lg bg-slate-950 border border-slate-800">
-              <span class="font-medium" x-text="f.name"></span>
-              <span class="text-slate-400" x-text="`${f.calories} kcal · ${f.protein_g}g P${f.caffeine_mg ? ' · ' + f.caffeine_mg + 'mg' : ''}`"></span>
-            </div>
-          </template>
-        </div>
-      </section>
     </main>
 
     <!-- Mandatory Skip Reason Modal (No Silent Skips) -->
@@ -722,8 +697,6 @@
         weighInNotes: '',
         trendsData: { points: [] },
         accountabilityData: {},
-        knownItems: [],
-        newFood: { name: '', serving_desc: '1 serving', calories: null, protein_g: 0, carbs_g: 0, fat_g: 0, caffeine_mg: 0 },
         coachQuestion: '',
         coachAnswer: '',
         coachLoading: false,
@@ -782,14 +755,12 @@
           await Promise.all([this.loadToday(), this.loadWorkout(this.selectedDow), this.loadTrendsAndAccountability()]);
         },
         async loadTrendsAndAccountability() {
-          const [tRes, aRes, kRes] = await Promise.all([
+          const [tRes, aRes] = await Promise.all([
             fetch('/api/trends?days=30'),
-            fetch('/api/accountability?days=30'),
-            fetch('/api/known-items')
+            fetch('/api/accountability?days=30')
           ]);
           this.trendsData = await tRes.json();
           this.accountabilityData = await aRes.json();
-          this.knownItems = (await kRes.json()).items || [];
         },
         async saveWeighIn() {
           if (!this.weighInInput) return;
@@ -824,18 +795,6 @@
             this.coachAnswer = res.ok ? data.answer : (data.detail || 'Coach unavailable.');
           } finally {
             this.coachLoading = false;
-          }
-        },
-        async addKnownFood() {
-          if (!this.newFood.name.trim() || this.newFood.calories === null) return;
-          const res = await fetch('/api/known-items', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(this.newFood)
-          });
-          if (res.ok) {
-            this.newFood = { name: '', serving_desc: '1 serving', calories: null, protein_g: 0, carbs_g: 0, fat_g: 0, caffeine_mg: 0 };
-            await this.loadTrendsAndAccountability();
           }
         },
         async loadWorkout(dow) {

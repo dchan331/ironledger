@@ -1,4 +1,4 @@
-"""Weigh-ins, 7-day rolling trends, food memory (known_items), and grounded AI coach."""
+"""Weigh-ins, 7-day rolling trends, and grounded AI coach."""
 
 from __future__ import annotations
 
@@ -22,16 +22,6 @@ class WeighInRequest(BaseModel):
     weight_lbs: float = Field(..., ge=50.0, le=600.0)
     date: Optional[str] = None
     notes: str = ""
-
-
-class KnownItemRequest(BaseModel):
-    name: str = Field(..., min_length=1, max_length=120)
-    serving_desc: str = ""
-    calories: int = Field(..., ge=0, le=5000)
-    protein_g: float = Field(0.0, ge=0.0, le=300.0)
-    carbs_g: float = Field(0.0, ge=0.0, le=500.0)
-    fat_g: float = Field(0.0, ge=0.0, le=300.0)
-    caffeine_mg: int = Field(0, ge=0, le=1000)
 
 
 class AskCoachRequest(BaseModel):
@@ -160,47 +150,6 @@ def get_trends(
 ) -> dict[str, Any]:
     with db_session(settings.db_path) as conn:
         return compute_weight_trends(conn, days=days)
-
-
-@router.get("/known-items")
-def list_known_items(settings: Settings = Depends(get_settings)) -> dict[str, Any]:
-    with db_session(settings.db_path) as conn:
-        rows = conn.execute("SELECT * FROM known_items ORDER BY name ASC").fetchall()
-    return {"items": [dict(r) for r in rows]}
-
-
-@router.post("/known-items")
-def upsert_known_item(
-    req: KnownItemRequest,
-    settings: Settings = Depends(get_settings),
-) -> dict[str, Any]:
-    with db_session(settings.db_path) as conn:
-        conn.execute(
-            """
-            INSERT INTO known_items (name, serving_desc, calories, protein_g, carbs_g, fat_g, caffeine_mg)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(name) DO UPDATE SET
-                serving_desc = excluded.serving_desc,
-                calories = excluded.calories,
-                protein_g = excluded.protein_g,
-                carbs_g = excluded.carbs_g,
-                fat_g = excluded.fat_g,
-                caffeine_mg = excluded.caffeine_mg
-            """,
-            (
-                req.name.strip(),
-                req.serving_desc.strip(),
-                req.calories,
-                req.protein_g,
-                req.carbs_g,
-                req.fat_g,
-                req.caffeine_mg,
-            ),
-        )
-        saved = conn.execute(
-            "SELECT * FROM known_items WHERE name = ?", (req.name.strip(),)
-        ).fetchone()
-    return {"ok": True, "item": dict(saved)}
 
 
 @router.post("/ask")

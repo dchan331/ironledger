@@ -14,7 +14,6 @@ EXPECTED_TABLES = {
     "user_profile",
     "baseline_lifts",
     "daily_targets",
-    "known_items",
     "journal_entries",
     "weigh_ins",
     "workout_templates",
@@ -111,9 +110,6 @@ def test_presets_files_are_valid_json() -> None:
     for split_file in ("upper_lower_4day.json", "ppl.json", "full_body.json"):
         data = json.loads((presets_dir / split_file).read_text())
         assert len(data["days"]) == 7
-
-    foods = json.loads((presets_dir / "default_foods.json").read_text())
-    assert len(foods) == 8
 
     checklist = json.loads((presets_dir / "default_checklist.json").read_text())
     assert len(checklist) == 6

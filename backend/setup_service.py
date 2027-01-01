@@ -56,16 +56,6 @@ class ChecklistItemInput(BaseModel):
     is_active: bool = True
 
 
-class KnownFoodInput(BaseModel):
-    name: str
-    serving_desc: str = ""
-    calories: int
-    protein_g: float = 0
-    carbs_g: float = 0
-    fat_g: float = 0
-    caffeine_mg: int = 0
-
-
 class DailyTargetsInput(BaseModel):
     calories: int = Field(..., ge=1000, le=8000)
     protein_g: int = Field(..., ge=30, le=500)
@@ -101,11 +91,10 @@ class InitializeSetupRequest(BaseModel):
     baseline_lifts: list[BaselineLiftInput] = Field(default_factory=list)
     baseline_cardio: Optional[BaselineCardioInput] = None
     checklist_items: Optional[list[ChecklistItemInput]] = None
-    known_items: Optional[list[KnownFoodInput]] = None
 
 
 def load_presets() -> dict[str, Any]:
-    """Load split templates, starter foods, and starter checklist items from presets/."""
+    """Load split templates and starter checklist items from presets/."""
     splits: list[dict[str, Any]] = []
     for filename in ("upper_lower_4day.json", "ppl.json", "full_body.json"):
         path = PRESETS_DIR / filename
@@ -113,11 +102,10 @@ def load_presets() -> dict[str, Any]:
             splits.append(json.loads(path.read_text(encoding="utf-8")))
     splits.append(BLANK_SPLIT)
 
-    foods = json.loads((PRESETS_DIR / "default_foods.json").read_text(encoding="utf-8"))
     checklist = json.loads(
         (PRESETS_DIR / "default_checklist.json").read_text(encoding="utf-8")
     )
-    return {"splits": splits, "foods": foods, "checklist": checklist}
+    return {"splits": splits, "checklist": checklist}
 
 
 def get_split_preset(preset_key: str) -> dict[str, Any]:
@@ -162,11 +150,6 @@ def initialize_database(db_path: str, req: InitializeSetupRequest) -> dict[str, 
         req.checklist_items
         if req.checklist_items is not None
         else [ChecklistItemInput(**item) for item in presets["checklist"]]
-    )
-    known_items = (
-        req.known_items
-        if req.known_items is not None
-        else [KnownFoodInput(**food) for food in presets["foods"]]
     )
 
     with db_session(db_path) as conn:
@@ -324,26 +307,6 @@ def initialize_database(db_path: str, req: InitializeSetupRequest) -> dict[str, 
                     item.item_label,
                     item.sort_order or idx,
                     1 if item.is_active else 0,
-                ),
-            )
-
-        # Known food staples
-        conn.execute("DELETE FROM known_items")
-        for food in known_items:
-            conn.execute(
-                """
-                INSERT OR REPLACE INTO known_items (
-                    name, serving_desc, calories, protein_g, carbs_g, fat_g, caffeine_mg
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    food.name.strip(),
-                    food.serving_desc.strip(),
-                    food.calories,
-                    food.protein_g,
-                    food.carbs_g,
-                    food.fat_g,
-                    food.caffeine_mg,
                 ),
             )
 
