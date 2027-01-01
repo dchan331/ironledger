@@ -142,6 +142,19 @@ CREATE TABLE IF NOT EXISTS nutrition_logs (
     caffeine_mg INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS meal_plan_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    slot TEXT NOT NULL,
+    description TEXT NOT NULL,
+    calories INTEGER NOT NULL,
+    protein_g REAL NOT NULL DEFAULT 0,
+    carbs_g REAL NOT NULL DEFAULT 0,
+    fat_g REAL NOT NULL DEFAULT 0,
+    caffeine_mg INTEGER NOT NULL DEFAULT 0,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS recovery_notes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     date TEXT NOT NULL,

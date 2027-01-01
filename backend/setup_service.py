@@ -87,6 +87,7 @@ class InitializeSetupRequest(BaseModel):
     training_timing: Literal["morning_fasted", "fed_later"] = "morning_fasted"
     split_preset: str = "upper_lower_4day"
     weighin_day_of_week: int = Field(0, ge=0, le=6)
+    meal_plan_day_of_week: int = Field(6, ge=0, le=6)
     targets: Optional[DailyTargetsInput] = None
     baseline_lifts: list[BaselineLiftInput] = Field(default_factory=list)
     baseline_cardio: Optional[BaselineCardioInput] = None
@@ -199,6 +200,7 @@ def initialize_database(db_path: str, req: InitializeSetupRequest) -> dict[str, 
             "display_name": req.display_name.strip(),
             "split_preset": split["key"],
             "weighin_day_of_week": str(req.weighin_day_of_week),
+            "meal_plan_day_of_week": str(req.meal_plan_day_of_week),
         }
         conn.executemany(
             "INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)",
