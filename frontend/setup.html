@@ -3,12 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>IronLedger — First-Run Setup</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <style>
+    .safe-page {
+      padding-top: calc(env(safe-area-inset-top, 0px) + 1.5rem);
+      padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 5rem);
+    }
+  </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen antialiased">
-  <div x-data="setupWizard()" x-init="init()" class="max-w-lg mx-auto px-4 py-6 pb-20">
+  <div x-data="setupWizard()" x-init="init()" class="max-w-lg mx-auto px-4 safe-page">
     <!-- Header -->
     <div class="mb-6">
       <div class="flex items-center justify-between">

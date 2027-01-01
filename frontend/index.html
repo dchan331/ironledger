@@ -12,9 +12,24 @@
   <title>IronLedger</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <style>
+    .safe-top {
+      padding-top: calc(env(safe-area-inset-top, 0px) + 1.25rem);
+    }
+    .safe-bottom-nav {
+      padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem);
+    }
+    .safe-bottom-page {
+      padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 6.5rem);
+    }
+    .safe-modal {
+      padding-top: calc(env(safe-area-inset-top, 0px) + 1rem);
+      padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 1.25rem);
+    }
+  </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen antialiased pb-24">
-  <div x-data="ironLedgerApp()" x-init="init()" class="max-w-lg mx-auto px-4 pt-4">
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased safe-bottom-page">
+  <div x-data="ironLedgerApp()" x-init="init()" class="max-w-lg mx-auto px-4 safe-top">
     <!-- Top Bar -->
     <header class="flex items-center justify-between mb-4">
       <div>
@@ -26,13 +41,13 @@
         <h1 class="text-lg font-bold leading-tight mt-0.5"
           x-text="todayData.profile?.display_name ? `Let's work, ${todayData.profile.display_name}` : 'Daily Ledger'"></h1>
       </div>
-      <div class="flex items-center gap-1.5">
-        <span class="text-xs font-semibold px-2 py-1 rounded-full bg-emerald-950 border border-emerald-700 text-emerald-300"
+      <div class="flex items-center gap-2">
+        <span class="text-xs font-semibold px-2.5 py-1.5 rounded-full bg-emerald-950 border border-emerald-700 text-emerald-300"
           x-text="`${todayData.streak_days || 0}d`"></span>
         <a href="/users" title="Switch or Add User"
-          class="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white text-xs font-medium">Users</a>
+          class="inline-flex items-center min-h-[38px] px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white text-xs font-medium">Users</a>
         <a href="/setup" title="Settings & Setup"
-          class="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-100 text-xs">Setup</a>
+          class="inline-flex items-center min-h-[38px] px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-100 text-xs">Setup</a>
       </div>
     </header>
 
@@ -736,7 +751,7 @@
 
     <!-- Mandatory Skip Reason Modal (No Silent Skips) -->
     <div x-show="skipModal.open" x-cloak
-      class="fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center p-4">
+      class="fixed inset-0 z-50 bg-black/75 flex items-end sm:items-center justify-center px-4 safe-modal">
       <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4">
         <div>
           <div class="text-xs font-bold uppercase tracking-wider text-rose-400">No Silent Skips</div>
@@ -784,7 +799,7 @@
 
     <!-- Close Out Day Modal -->
     <div x-show="closeoutModal.open" x-cloak
-      class="fixed inset-0 z-40 bg-black/75 flex items-end sm:items-center justify-center p-4">
+      class="fixed inset-0 z-40 bg-black/75 flex items-end sm:items-center justify-center px-4 safe-modal">
       <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4">
         <div class="flex items-center justify-between">
           <h3 class="text-base font-bold">Close Out Day</h3>
@@ -811,21 +826,21 @@
   </div>
 
   <!-- Bottom 4-Tab Navigation -->
-  <nav class="fixed bottom-0 inset-x-0 bg-slate-900/95 backdrop-blur border-t border-slate-800">
+  <nav class="fixed bottom-0 inset-x-0 bg-slate-900/95 backdrop-blur border-t border-slate-800 safe-bottom-nav">
     <div class="max-w-lg mx-auto grid grid-cols-4 text-center text-xs font-semibold"
       x-data="{ active: 'today' }" @switch-tab.window="active = $event.detail">
       <button type="button" @click="$dispatch('switch-tab', 'today')"
         :class="active === 'today' ? 'text-emerald-400 border-t-2 border-emerald-400' : 'text-slate-400'"
-        class="py-3.5 transition">Today</button>
+        class="py-4 min-h-[48px] transition">Today</button>
       <button type="button" @click="$dispatch('switch-tab', 'workout')"
         :class="active === 'workout' ? 'text-emerald-400 border-t-2 border-emerald-400' : 'text-slate-400'"
-        class="py-3.5 transition">Workout</button>
+        class="py-4 min-h-[48px] transition">Workout</button>
       <button type="button" @click="$dispatch('switch-tab', 'meals')"
         :class="active === 'meals' ? 'text-emerald-400 border-t-2 border-emerald-400' : 'text-slate-400'"
-        class="py-3.5 transition">Meals</button>
+        class="py-4 min-h-[48px] transition">Meals</button>
       <button type="button" @click="$dispatch('switch-tab', 'trend')"
         :class="active === 'trend' ? 'text-emerald-400 border-t-2 border-emerald-400' : 'text-slate-400'"
-        class="py-3.5 transition">Trend</button>
+        class="py-4 min-h-[48px] transition">Trend</button>
     </div>
   </nav>
 
