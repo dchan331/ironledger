@@ -1,0 +1,28 @@
+# Environment & personal configuration (never commit personal data)
+.env
+config.yaml
+
+# Local SQLite database files
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/*.db-journal
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
