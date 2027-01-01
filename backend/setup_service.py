@@ -88,6 +88,8 @@ class InitializeSetupRequest(BaseModel):
     split_preset: str = "upper_lower_4day"
     weighin_day_of_week: int = Field(0, ge=0, le=6)
     meal_plan_day_of_week: int = Field(6, ge=0, le=6)
+    telegram_chat_id: Optional[str] = None
+    create_new_user: bool = False
     targets: Optional[DailyTargetsInput] = None
     baseline_lifts: list[BaselineLiftInput] = Field(default_factory=list)
     baseline_cardio: Optional[BaselineCardioInput] = None

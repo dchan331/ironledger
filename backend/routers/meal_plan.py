@@ -11,10 +11,11 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.config import Settings, get_settings
+from backend.config import Settings
 from backend.db import db_session
 from backend.llm import scan_nutrition_label, scale_label_by_servings
 from backend.routers.accountability import WEEKDAY_NAMES
+from backend.users import get_active_settings
 
 router = APIRouter(prefix="/api/meal-plan", tags=["meal_plan"])
 nutrition_router = APIRouter(prefix="/api/nutrition", tags=["nutrition"])
@@ -117,7 +118,7 @@ def save_meal_plan_items(db_path: str, items: list[MealPlanItemInput]) -> list[d
 
 
 @router.get("")
-def get_meal_plan(settings: Settings = Depends(get_settings)) -> dict[str, Any]:
+def get_meal_plan(settings: Settings = Depends(get_active_settings)) -> dict[str, Any]:
     with db_session(settings.db_path) as conn:
         items = [
             dict(r)
@@ -140,7 +141,7 @@ def get_meal_plan(settings: Settings = Depends(get_settings)) -> dict[str, Any]:
 @router.put("")
 def replace_meal_plan(
     req: ReplaceMealPlanRequest,
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_active_settings),
 ) -> dict[str, Any]:
     saved = save_meal_plan_items(settings.db_path, req.items)
     return {"ok": True, "items": saved, "totals": compute_plan_totals(saved)}
@@ -149,7 +150,7 @@ def replace_meal_plan(
 @router.post("/items")
 def add_meal_plan_item(
     req: MealPlanItemInput,
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_active_settings),
 ) -> dict[str, Any]:
     now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
     with db_session(settings.db_path) as conn:
@@ -184,7 +185,7 @@ def add_meal_plan_item(
 @router.delete("/items/{item_id}")
 def delete_meal_plan_item(
     item_id: int,
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_active_settings),
 ) -> dict[str, Any]:
     with db_session(settings.db_path) as conn:
         cur = conn.execute("DELETE FROM meal_plan_items WHERE id = ?", (item_id,))
@@ -196,7 +197,7 @@ def delete_meal_plan_item(
 @router.post("/log")
 def log_planned_meals(
     req: LogMealPlanRequest,
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_active_settings),
 ) -> dict[str, Any]:
     """One-tap log either a single meal plan item or the full plan into today's nutrition_logs."""
     target_iso = req.date or date.today().isoformat()
@@ -241,7 +242,7 @@ def log_planned_meals(
 def log_addon_meal(
     req: MealPlanItemInput,
     target_date: Optional[str] = None,
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_active_settings),
 ) -> dict[str, Any]:
     """Log an ad-hoc extra item directly to today's nutrition_logs without editing the template."""
     d_iso = target_date or date.today().isoformat()
@@ -270,7 +271,7 @@ def log_addon_meal(
 @router.put("/reminder-day")
 def set_meal_plan_day(
     req: ReminderDayRequest,
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_active_settings),
 ) -> dict[str, Any]:
     """Update the fixed weekly day for meal-planning reminders."""
     with db_session(settings.db_path) as conn:
@@ -288,7 +289,7 @@ def set_meal_plan_day(
 @nutrition_router.post("/scan-label")
 async def scan_label_endpoint(
     req: ScanLabelRequest,
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_active_settings),
 ) -> dict[str, Any]:
     """Decode a Nutrition Facts photo (base64 or data URI) and extract macros via local vision Ollama."""
     raw_b64 = req.image_base64.strip()

@@ -15,7 +15,7 @@
         <span class="text-xs font-semibold uppercase tracking-widest text-emerald-400">IronLedger</span>
         <span class="text-xs text-slate-400" x-text="`Step ${step} of 5`"></span>
       </div>
-      <h1 class="text-2xl font-bold mt-1">Personalize Your Ledger</h1>
+      <h1 class="text-2xl font-bold mt-1" x-text="isNewUser ? 'Onboard New User' : 'Personalize Your Ledger'"></h1>
       <div class="w-full bg-slate-800 h-1.5 rounded-full mt-3 overflow-hidden">
         <div class="bg-emerald-500 h-full transition-all duration-300" :style="`width: ${(step / 5) * 100}%`"></div>
       </div>
@@ -281,6 +281,12 @@
       <p class="text-xs text-slate-400">
         All fitness math, checklists, lifting logs, cardio metrics, and weight trends work 100% locally without Ollama. You can connect Ollama anytime via <code class="text-slate-200">.env</code>.
       </p>
+      <div class="pt-3 border-t border-slate-800">
+        <label class="block text-xs font-semibold text-slate-300 mb-1">Telegram Chat ID (Optional)</label>
+        <p class="text-[11px] text-slate-400 mb-2">Message your IronLedger Telegram bot <code class="text-emerald-400">/start</code> to get your ID, then paste it here to route reminders & meal plans to your phone.</p>
+        <input type="text" x-model="form.telegram_chat_id" placeholder="e.g. 123456789"
+          class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm font-mono" />
+      </div>
     </section>
 
     <!-- Navigation -->
@@ -300,6 +306,7 @@
     function setupWizard() {
       return {
         step: 1,
+        isNewUser: new URLSearchParams(window.location.search).get('mode') === 'new',
         saving: false,
         error: '',
         heightFt: 5,
@@ -324,6 +331,7 @@
           split_preset: 'upper_lower_4day',
           weighin_day_of_week: 0,
           meal_plan_day_of_week: 6,
+          telegram_chat_id: '',
           targets: { calories: 2050, protein_g: 155, carbs_g: 195, fat_g: 65, caffeine_cap_mg: 400, water_target_oz: 84 },
           baseline_lifts: [],
           baseline_cardio: { zone2_speed: 5.5, zone2_incline_pct: 1.5, sprint_speed: 9.5, sprint_incline_pct: 1.0 }
@@ -407,9 +415,12 @@
           try {
             const payload = {
               ...this.form,
+              telegram_chat_id: this.form.telegram_chat_id?.trim() || null,
+              create_new_user: this.isNewUser,
               checklist_items: this.checklistOptions.filter(c => c.selected).map(({ selected, ...rest }) => rest)
             };
-            const res = await fetch('/api/setup/initialize', {
+            const url = this.isNewUser ? '/api/setup/initialize?mode=new' : '/api/setup/initialize';
+            const res = await fetch(url, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(payload)

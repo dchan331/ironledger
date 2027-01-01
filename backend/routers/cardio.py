@@ -8,8 +8,9 @@ from typing import Any, Literal, Optional
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from backend.config import Settings, get_settings
+from backend.config import Settings
 from backend.db import db_session
+from backend.users import get_active_settings
 
 router = APIRouter(prefix="/api/cardio", tags=["cardio"])
 
@@ -69,7 +70,7 @@ def compute_cardio_metrics(
 @router.post("/log")
 def log_cardio(
     req: CardioLogRequest,
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_active_settings),
 ) -> dict[str, Any]:
     target_iso = req.date or date.today().isoformat()
     now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -145,7 +146,7 @@ def log_cardio(
 def cardio_history(
     session_type: Optional[SessionType] = None,
     limit: int = Query(30, ge=1, le=200),
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_active_settings),
 ) -> dict[str, Any]:
     with db_session(settings.db_path) as conn:
         if session_type:

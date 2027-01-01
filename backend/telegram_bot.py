@@ -1,4 +1,4 @@
-"""Two-way Telegram bot for interactive meal planning, label photo scanning, and reminders."""
+"""Two-way multi-user Telegram bot for meal planning, label photo scanning, and reminders."""
 
 from __future__ import annotations
 
@@ -27,6 +27,11 @@ from backend.routers.meal_plan import (
     compute_plan_totals,
     get_meal_plan_day_of_week,
     save_meal_plan_items,
+)
+from backend.users import (
+    ensure_default_user_migrated,
+    get_user_by_telegram_chat,
+    list_users,
 )
 
 logger = logging.getLogger("ironledger.telegram")
@@ -66,7 +71,7 @@ def format_meal_plan_message(
 
 
 class TelegramBotRunner:
-    """Lightweight async Telegram Bot API poller + scheduler with zero extra dependencies."""
+    """Lightweight async Telegram Bot API poller + per-user scheduler."""
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
@@ -95,12 +100,28 @@ class TelegramBotRunner:
             file_resp.raise_for_status()
             return file_resp.content
 
-    def _is_authorized(self, chat_id: str) -> bool:
-        configured = (self.settings.telegram_chat_id or "").strip()
-        return not configured or configured == chat_id
+    def _resolve_user_for_chat(self, chat_id: str) -> Optional[dict[str, Any]]:
+        """Map an incoming Telegram chat_id to its isolated IronLedger user DB."""
+        ensure_default_user_migrated(self.settings)
+        linked = get_user_by_telegram_chat(self.settings.db_path, chat_id)
+        if linked:
+            return linked
 
-    def _load_profile_and_targets(self) -> tuple[Optional[dict[str, Any]], dict[str, Any]]:
-        with db_session(self.settings.db_path) as conn:
+        env_chat = (self.settings.telegram_chat_id or "").strip()
+        if env_chat and env_chat == chat_id:
+            users = list_users(self.settings.db_path)
+            if users:
+                return users[0]
+            return {
+                "slug": "default",
+                "display_name": "Athlete",
+                "db_path": self.settings.db_path,
+                "telegram_chat_id": chat_id,
+            }
+        return None
+
+    def _load_profile_and_targets(self, user_db_path: str) -> tuple[Optional[dict[str, Any]], dict[str, Any]]:
+        with db_session(user_db_path) as conn:
             prof = conn.execute("SELECT * FROM user_profile WHERE id = 1").fetchone()
             targ = conn.execute("SELECT * FROM daily_targets WHERE id = 1").fetchone()
         default_targets = {
@@ -114,24 +135,28 @@ class TelegramBotRunner:
         return (dict(prof) if prof else None, dict(targ) if targ else default_targets)
 
     async def handle_update(self, update: dict[str, Any]) -> Optional[str]:
-        """Process a single Telegram update and return the reply sent (useful for testing)."""
+        """Process a single Telegram update routed strictly to that chat's linked user DB."""
         message = update.get("message") or update.get("edited_message")
         if not message:
             return None
         chat_id = str(message["chat"]["id"])
+        text = (message.get("text") or "").strip()
+        lower = text.lower()
 
-        # If TELEGRAM_CHAT_ID is not yet set, help user discover it safely
-        if not (self.settings.telegram_chat_id or "").strip():
-            reply = (
-                f"Your Telegram Chat ID is: {chat_id}\n\n"
-                f"Add TELEGRAM_CHAT_ID={chat_id} to your .env file and restart IronLedger "
-                "to lock this bot strictly to you."
-            )
-            await self.send_message(chat_id, reply)
-            return reply
-
-        if not self._is_authorized(chat_id):
+        user = self._resolve_user_for_chat(chat_id)
+        if user is None:
+            # Allow /start to display the chat ID so the user can link it inside /users or /setup
+            if lower == "/start":
+                reply = (
+                    f"Your Telegram Chat ID is: {chat_id}\n\n"
+                    "Open IronLedger → Users (/users) or Setup Step 5 and paste this Chat ID "
+                    "to link Telegram to your personal profile."
+                )
+                await self.send_message(chat_id, reply)
+                return reply
             return None
+
+        user_db = user["db_path"]
 
         # 1. Handle Nutrition Label photo messages
         if message.get("photo"):
@@ -149,7 +174,7 @@ class TelegramBotRunner:
             label = await scan_nutrition_label(image_bytes, self.settings)
             scaled = scale_label_by_servings(label, servings)
             today_iso = date.today().isoformat()
-            with db_session(self.settings.db_path) as conn:
+            with db_session(user_db) as conn:
                 conn.execute(
                     """
                     INSERT INTO nutrition_logs (
@@ -167,26 +192,24 @@ class TelegramBotRunner:
                     ),
                 )
             reply = (
-                f"Logged from label photo:\n"
+                f"Logged to {user['display_name']}'s ledger from label photo:\n"
                 f"• {scaled['description']}\n"
                 f"• {scaled['calories']} kcal | {scaled['protein_g']}g P · {scaled['carbs_g']}g C · {scaled['fat_g']}g F"
             )
             await self.send_message(chat_id, reply)
             return reply
 
-        text = (message.get("text") or "").strip()
         if not text:
             return None
-        lower = text.lower()
 
         # 2. Core commands
         if lower in ("/start", "/help"):
             reply = (
-                "IronLedger Bot Commands:\n"
+                f"IronLedger Bot (linked to {user['display_name']}):\n"
                 "• /mealplan — Draft & discuss your weekly meal plan\n"
                 "• /finalize — Save the discussed meal plan to your Meals tab\n"
                 "• /cancel — Exit meal-plan draft mode\n"
-                "• /today — View today's macros & checklist\n"
+                "• /today — View today's macros\n"
                 "• /weighin 171.6 — Log a morning weigh-in\n"
                 "• Send any Nutrition Facts photo (optional caption like '1.5x') to scan & log it\n"
                 "• Or send any plain text check-in!"
@@ -210,11 +233,11 @@ class TelegramBotRunner:
                 return reply
 
             items = [MealPlanItemInput(**i) for i in session["draft"]]
-            saved = save_meal_plan_items(self.settings.db_path, items)
-            _, targets = self._load_profile_and_targets()
+            saved = save_meal_plan_items(user_db, items)
+            _, targets = self._load_profile_and_targets(user_db)
             self.meal_sessions.pop(chat_id, None)
             reply = format_meal_plan_message(
-                "Finalized! Saved to your IronLedger Meals tab:",
+                f"Finalized! Saved to {user['display_name']}'s IronLedger Meals tab:",
                 saved,
                 targets,
                 footer="Open the Meals tab on your phone to 1-tap log meals.",
@@ -224,8 +247,8 @@ class TelegramBotRunner:
 
         if lower.startswith("/mealplan"):
             pref = text[len("/mealplan") :].strip() or "Suggest a clean whole-food meal plan matching my daily targets."
-            profile, targets = self._load_profile_and_targets()
-            with db_session(self.settings.db_path) as conn:
+            profile, targets = self._load_profile_and_targets(user_db)
+            with db_session(user_db) as conn:
                 existing = [
                     {
                         "slot": r["slot"],
@@ -263,7 +286,7 @@ class TelegramBotRunner:
         # 3. Continue active meal-plan discussion
         if chat_id in self.meal_sessions and not text.startswith("/"):
             session = self.meal_sessions[chat_id]
-            profile, targets = self._load_profile_and_targets()
+            profile, targets = self._load_profile_and_targets(user_db)
             draft_resp = await draft_or_revise_meal_plan(
                 user_message=text,
                 targets=targets,
@@ -289,20 +312,20 @@ class TelegramBotRunner:
                 return reply
             wt = float(wt_match.group(1))
             today_iso = date.today().isoformat()
-            with db_session(self.settings.db_path) as conn:
+            with db_session(user_db) as conn:
                 conn.execute(
                     "INSERT INTO weigh_ins (date, weight_lbs, notes) VALUES (?, ?, 'Logged via Telegram')",
                     (today_iso, wt),
                 )
-            reply = f"Logged morning weigh-in: {wt} lbs ({today_iso})."
+            reply = f"Logged morning weigh-in for {user['display_name']}: {wt} lbs ({today_iso})."
             await self.send_message(chat_id, reply)
             return reply
 
         # 5. /today quick status
         if lower == "/today":
             today_iso = date.today().isoformat()
-            _, targets = self._load_profile_and_targets()
-            with db_session(self.settings.db_path) as conn:
+            _, targets = self._load_profile_and_targets(user_db)
+            with db_session(user_db) as conn:
                 meals = conn.execute(
                     "SELECT calories, protein_g, carbs_g, fat_g FROM nutrition_logs WHERE date = ?",
                     (today_iso,),
@@ -310,7 +333,7 @@ class TelegramBotRunner:
             cals = sum(m["calories"] for m in meals)
             prot = round(sum(m["protein_g"] for m in meals), 1)
             reply = (
-                f"Today ({today_iso}):\n"
+                f"Today for {user['display_name']} ({today_iso}):\n"
                 f"• Calories: {cals} / {targets['calories']} kcal\n"
                 f"• Protein: {prot} / {targets['protein_g']}g\n"
                 "Send /mealplan to tweak meals or text a check-in to log."
@@ -322,7 +345,7 @@ class TelegramBotRunner:
         extraction = await parse_checkin_text(text, self.settings)
         today_iso = date.today().isoformat()
         logged_parts: list[str] = []
-        with db_session(self.settings.db_path) as conn:
+        with db_session(user_db) as conn:
             if extraction.weight_lbs is not None:
                 conn.execute(
                     "INSERT INTO weigh_ins (date, weight_lbs, notes) VALUES (?, ?, 'Telegram check-in')",
@@ -356,25 +379,24 @@ class TelegramBotRunner:
                 logged_parts.append(f"{m.description} ({m.est_calories} kcal, {m.est_protein_g}g P)")
 
         reply = (
-            "Logged to IronLedger:\n• " + "\n• ".join(logged_parts)
+            f"Logged to {user['display_name']}'s IronLedger:\n• " + "\n• ".join(logged_parts)
             if logged_parts
             else "Didn't detect a weigh-in or meal to log. Try /mealplan, /weighin 171.6, or send a Nutrition Facts photo!"
         )
         await self.send_message(chat_id, reply)
         return reply
 
-    async def check_scheduled_reminders(self, now_dt: Optional[datetime] = None) -> list[str]:
-        """Send once-per-day weekly weigh-in, weekly meal-plan, and evening closeout reminders."""
-        chat_id = (self.settings.telegram_chat_id or "").strip()
-        if not chat_id:
-            return []
-
-        now = now_dt or datetime.now()
+    async def _check_reminders_for_user(
+        self,
+        chat_id: str,
+        user_db: str,
+        now: datetime,
+    ) -> list[str]:
         today_iso = now.date().isoformat()
         dow = now.weekday()
         sent: list[str] = []
 
-        with db_session(self.settings.db_path) as conn:
+        with db_session(user_db) as conn:
             init_row = conn.execute(
                 "SELECT value FROM app_meta WHERE key = 'initialized'"
             ).fetchone()
@@ -396,7 +418,6 @@ class TelegramBotRunner:
                     (f"tg_sent_{tag}_{today_iso}",),
                 )
 
-            # 1. Weekly Weigh-In Day Reminder
             if dow == weighin_dow and now.hour >= self.settings.telegram_reminder_hour and not already_sent("weighin"):
                 has_weighin = conn.execute(
                     "SELECT 1 FROM weigh_ins WHERE date = ? LIMIT 1", (today_iso,)
@@ -410,7 +431,6 @@ class TelegramBotRunner:
                     mark_sent("weighin")
                     sent.append("weighin")
 
-            # 2. Weekly Meal Plan Day Reminder
             if dow == mealplan_dow and now.hour >= self.settings.telegram_reminder_hour and not already_sent("mealplan"):
                 msg = (
                     f"🥗 Weekly Meal Plan Day ({WEEKDAY_NAMES[mealplan_dow]})!\n"
@@ -420,7 +440,6 @@ class TelegramBotRunner:
                 mark_sent("mealplan")
                 sent.append("mealplan")
 
-            # 3. Evening Closeout Reminder if daily checklist items are still pending
             if now.hour >= self.settings.telegram_closeout_hour and not already_sent("closeout"):
                 active_keys = [
                     r["item_key"]
@@ -447,6 +466,28 @@ class TelegramBotRunner:
                     sent.append("closeout")
 
         return sent
+
+    async def check_scheduled_reminders(self, now_dt: Optional[datetime] = None) -> list[str]:
+        """Run once-per-day reminders independently for every linked IronLedger user."""
+        ensure_default_user_migrated(self.settings)
+        now = now_dt or datetime.now()
+        targets: list[tuple[str, str]] = []
+        seen_chats: set[str] = set()
+
+        for u in list_users(self.settings.db_path):
+            cid = (u.get("telegram_chat_id") or "").strip()
+            if cid and cid not in seen_chats:
+                targets.append((cid, u["db_path"]))
+                seen_chats.add(cid)
+
+        env_chat = (self.settings.telegram_chat_id or "").strip()
+        if env_chat and env_chat not in seen_chats:
+            targets.append((env_chat, self.settings.db_path))
+
+        all_sent: list[str] = []
+        for cid, user_db in targets:
+            all_sent.extend(await self._check_reminders_for_user(cid, user_db, now))
+        return all_sent
 
     async def run_forever(self) -> None:
         """Background long-polling loop + periodic reminder check."""

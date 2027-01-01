@@ -10,8 +10,9 @@ from typing import Any, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, model_validator
 
-from backend.config import Settings, get_settings
+from backend.config import Settings
 from backend.db import db_session
+from backend.users import get_active_settings
 
 router = APIRouter(prefix="/api", tags=["accountability"])
 
@@ -320,7 +321,7 @@ def compute_accountability(
 @router.get("/today")
 def get_today(
     target_date: Optional[str] = None,
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_active_settings),
 ) -> dict[str, Any]:
     ref = date.fromisoformat(target_date) if target_date else date.today()
     ref_iso = ref.isoformat()
@@ -457,7 +458,7 @@ def get_today(
 @router.put("/checklist/weighin-day")
 def set_weighin_day(
     req: WeighInDayRequest,
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_active_settings),
 ) -> dict[str, Any]:
     """Update the fixed weekly day on which the weigh-in reminder appears."""
     with db_session(settings.db_path) as conn:
@@ -475,7 +476,7 @@ def set_weighin_day(
 @router.post("/checklist/update")
 def update_checklist(
     req: ChecklistUpdateRequest,
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_active_settings),
 ) -> dict[str, Any]:
     target_iso = req.date or date.today().isoformat()
     now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -521,7 +522,7 @@ def update_checklist(
 @router.post("/skip")
 def log_skip(
     req: SkipLogRequest,
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_active_settings),
 ) -> dict[str, Any]:
     target_iso = req.date or date.today().isoformat()
     now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -558,7 +559,7 @@ def log_skip(
 @router.get("/accountability")
 def get_accountability(
     days: int = Query(30, ge=7, le=365),
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_active_settings),
 ) -> dict[str, Any]:
     with db_session(settings.db_path) as conn:
         return compute_accountability(conn, days=days)

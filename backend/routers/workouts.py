@@ -10,8 +10,9 @@ from typing import Any, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from backend.config import Settings, get_settings
+from backend.config import Settings
 from backend.db import db_session
+from backend.users import get_active_settings
 
 router = APIRouter(prefix="/api/workouts", tags=["workouts"])
 
@@ -152,7 +153,7 @@ def _load_template_with_exercises(
 
 
 @router.get("/templates")
-def list_templates(settings: Settings = Depends(get_settings)) -> dict[str, Any]:
+def list_templates(settings: Settings = Depends(get_active_settings)) -> dict[str, Any]:
     with db_session(settings.db_path) as conn:
         rows = conn.execute(
             "SELECT * FROM workout_templates ORDER BY day_of_week ASC"
@@ -165,7 +166,7 @@ def list_templates(settings: Settings = Depends(get_settings)) -> dict[str, Any]
 def update_template(
     template_id: int,
     req: WorkoutTemplateUpdate,
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_active_settings),
 ) -> dict[str, Any]:
     with db_session(settings.db_path) as conn:
         existing = conn.execute(
@@ -221,7 +222,7 @@ def update_template(
 def get_today_workout(
     day_of_week: Optional[int] = Query(None, ge=0, le=6),
     target_date: Optional[str] = None,
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_active_settings),
 ) -> dict[str, Any]:
     ref = date.fromisoformat(target_date) if target_date else date.today()
     dow = day_of_week if day_of_week is not None else ref.weekday()
@@ -275,7 +276,7 @@ def get_today_workout(
 @router.post("/sets")
 def log_exercise_set(
     req: LogSetRequest,
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_active_settings),
 ) -> dict[str, Any]:
     target_iso = req.date or date.today().isoformat()
     now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -340,7 +341,7 @@ def log_exercise_set(
 def get_exercise_history(
     exercise_name: str = Query(..., min_length=1),
     limit: int = Query(30, ge=1, le=200),
-    settings: Settings = Depends(get_settings),
+    settings: Settings = Depends(get_active_settings),
 ) -> dict[str, Any]:
     with db_session(settings.db_path) as conn:
         rows = conn.execute(
