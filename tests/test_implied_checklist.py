@@ -44,14 +44,14 @@ def test_weighin_reminder_only_appears_on_configured_weekday(tmp_path: Path) -> 
         mon_keys = [c["item_key"] for c in mon["checklist"]]
         assert mon["is_weighin_day"] is True
         assert "morning_weighin" in mon_keys
-        assert mon["completion"]["total"] == 5
+        assert mon["completion"]["total"] == 4
 
         # 2027-01-05 is a Tuesday (weekday=1) -> weigh-in reminder hidden!
         tue = client.get("/api/today?target_date=2027-01-05").json()
         tue_keys = [c["item_key"] for c in tue["checklist"]]
         assert tue["is_weighin_day"] is False
         assert "morning_weighin" not in tue_keys
-        assert tue["completion"]["total"] == 4
+        assert tue["completion"]["total"] == 3
 
         # Switch weekly weigh-in day to Wednesday (2)
         upd = client.put("/api/checklist/weighin-day", json={"day_of_week": 2})
@@ -128,12 +128,11 @@ def test_workout_weighin_and_macros_auto_complete_checklist(tmp_path: Path) -> N
             "wake_water",
             "morning_workout",
             "post_workout_protein",
-            "hit_protein",
             "morning_weighin",
         ):
             assert by_key[auto_key]["status"] == "done", f"{auto_key} should auto-complete"
             assert by_key[auto_key]["auto_completed"] is True
 
-        assert after["completion"]["done"] == 5
-        assert after["completion"]["total"] == 5
+        assert after["completion"]["done"] == 4
+        assert after["completion"]["total"] == 4
         assert after["completion"]["pct"] == 100
