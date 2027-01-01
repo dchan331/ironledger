@@ -97,7 +97,7 @@ class MealPlanDraftItem(BaseModel):
         "lunch",
         "dinner",
         "snack",
-    ] = "lunch"
+    ]
     description: str
     calories: int = Field(..., ge=0, le=5000)
     protein_g: float = Field(0.0, ge=0.0, le=300.0)
@@ -466,10 +466,20 @@ async def draft_or_revise_meal_plan(
         return _mock_meal_plan_draft(user_message, targets, current_draft)
 
     system_prompt = (
-        "You are IronLedger's practical nutrition planner. Build or revise a simple whole-food "
-        "daily meal plan that closely hits the user's daily calorie, protein, carb, and fat targets. "
-        "Always specify realistic cooked weights/portions so macros are accurate and satisfy calories ≈ 4*P + 4*C + 9*F. "
-        "Keep 'reply' concise (2-4 sentences) and return the FULL updated list of 'items' in JSON.\n\n"
+        "You are IronLedger's practical nutrition planner. Build or revise a simple, realistic whole-food "
+        "FULL-DAY meal plan that closely hits the user's daily calorie, protein, carb, and fat targets.\n\n"
+        "STRICT RULES:\n"
+        "1. Include ALL daily meal slots — NOT just lunch! Return 4 to 5 items total:\n"
+        "   - pre_workout (coffee/water/optional banana if morning_fasted)\n"
+        "   - post_workout OR breakfast (protein shake + eggs/oats/toast)\n"
+        "   - lunch\n"
+        "   - dinner\n"
+        "   - snack\n"
+        "2. Use the exact slot enum matching each meal ('pre_workout', 'post_workout', 'breakfast', 'lunch', 'dinner', 'snack').\n"
+        "3. Specify realistic cooked weights/portions and ensure calories ≈ 4*protein_g + 4*carbs_g + 9*fat_g.\n"
+        "4. The sum of ALL items must come close to DAILY TARGETS.\n"
+        "5. Keep 'reply' very short (1-2 friendly sentences summarizing the plan or what changed).\n"
+        "6. Always return the FULL updated list of 'items' in JSON.\n\n"
         f"USER PROFILE: {json.dumps(profile or {})}\n"
         f"DAILY TARGETS: {json.dumps(targets)}\n"
         f"CURRENT DRAFT: {json.dumps(current_draft or [])}"

@@ -37,36 +37,68 @@ from backend.users import (
 logger = logging.getLogger("ironledger.telegram")
 
 
+SLOT_ORDER: tuple[str, ...] = (
+    "pre_workout",
+    "breakfast",
+    "post_workout",
+    "lunch",
+    "dinner",
+    "snack",
+)
+
+SLOT_LABELS: dict[str, str] = {
+    "pre_workout": "☕ Pre-Workout",
+    "breakfast": "🍳 Breakfast",
+    "post_workout": "🥤 Post-Workout",
+    "lunch": "🥗 Lunch",
+    "dinner": "🍽 Dinner",
+    "snack": "🍎 Snack",
+}
+
+
 def format_meal_plan_message(
     reply: str,
     items: list[dict[str, Any]],
     targets: Optional[dict[str, Any]],
     footer: str = "Reply with any swaps, or send /finalize to save this plan.",
 ) -> str:
-    """Format a meal plan draft cleanly for Telegram mobile readability."""
+    """Format a meal plan draft cleanly for mobile Telegram readability."""
     totals = compute_plan_totals(items)
-    lines = [reply, ""]
-    for item in items:
-        slot = item["slot"].replace("_", " ").title()
-        lines.append(
-            f"• {slot}: {item['description']}\n"
-            f"  {item['calories']} kcal | {item['protein_g']}g P · {item['carbs_g']}g C · {item['fat_g']}g F"
-        )
-    lines.append("")
+    ordered = sorted(
+        items,
+        key=lambda x: (
+            SLOT_ORDER.index(x["slot"]) if x["slot"] in SLOT_ORDER else len(SLOT_ORDER),
+        ),
+    )
+
+    lines = [reply.strip(), "", "━━━━━━━━━━━━━━━━━━━━"]
+    for item in ordered:
+        label = SLOT_LABELS.get(item["slot"], item["slot"].replace("_", " ").title())
+        cals = round(float(item["calories"]))
+        p = round(float(item["protein_g"]))
+        c = round(float(item["carbs_g"]))
+        f = round(float(item["fat_g"]))
+        lines.append(f"{label}\n{item['description'].strip()}\n{cals} kcal  |  {p}g P · {c}g C · {f}g F")
+        lines.append("")
+
+    lines.append("━━━━━━━━━━━━━━━━━━━━")
+    t_cals = round(float(totals["calories"]))
+    t_p = round(float(totals["protein_g"]))
+    t_c = round(float(totals["carbs_g"]))
+    t_f = round(float(totals["fat_g"]))
     if targets:
         lines.append(
-            f"Total: {totals['calories']}/{targets['calories']} kcal · "
-            f"{totals['protein_g']}/{targets['protein_g']}g P · "
-            f"{totals['carbs_g']}/{targets['carbs_g']}g C · "
-            f"{totals['fat_g']}/{targets['fat_g']}g F"
+            f"Total: {t_cals} / {round(float(targets['calories']))} kcal\n"
+            f"Macros: {t_p}/{round(float(targets['protein_g']))}g P · "
+            f"{t_c}/{round(float(targets['carbs_g']))}g C · "
+            f"{t_f}/{round(float(targets['fat_g']))}g F"
         )
     else:
-        lines.append(
-            f"Total: {totals['calories']} kcal · {totals['protein_g']}g P · "
-            f"{totals['carbs_g']}g C · {totals['fat_g']}g F"
-        )
+        lines.append(f"Total: {t_cals} kcal\nMacros: {t_p}g P · {t_c}g C · {t_f}g F")
+
     if footer:
-        lines.append(f"\n{footer}")
+        lines.append("")
+        lines.append(footer)
     return "\n".join(lines)
 
 
