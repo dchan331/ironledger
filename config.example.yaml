@@ -11,6 +11,7 @@ unit_system: "imperial"     # imperial | metric
 goal_type: "cut"            # cut | maintain | lean_bulk | custom
 training_timing: "morning_fasted"     # morning_fasted | fed_later
 split_preset: "upper_lower_4day"      # upper_lower_4day | ppl_6day | full_body_3day | blank
+weighin_day_of_week: 0                # Weekly weigh-in reminder day (0=Mon .. 6=Sun)
 
 # Optional: omit `targets` to auto-calculate via Mifflin-St Jeor
 targets:

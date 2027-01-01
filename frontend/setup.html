@@ -236,6 +236,20 @@
       </div>
 
       <div class="pt-2 border-t border-slate-800">
+        <label class="block text-xs font-semibold text-slate-300 mb-1">Weekly Weigh-In Reminder Day</label>
+        <p class="text-[11px] text-slate-400 mb-2">Weigh-in checklist reminder only shows on this day each week (you can still log anytime on Trend).</p>
+        <select x-model.number="form.weighin_day_of_week" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm">
+          <option value="0">Monday</option>
+          <option value="1">Tuesday</option>
+          <option value="2">Wednesday</option>
+          <option value="3">Thursday</option>
+          <option value="4">Friday</option>
+          <option value="5">Saturday</option>
+          <option value="6">Sunday</option>
+        </select>
+      </div>
+
+      <div class="pt-2 border-t border-slate-800">
         <div class="text-xs font-semibold text-slate-300 mb-2">Starter Food Memory (known_items)</div>
         <div class="space-y-1.5 max-h-48 overflow-y-auto">
           <template x-for="food in foodOptions" :key="food.name">
@@ -310,6 +324,7 @@
           goal_type: 'cut',
           training_timing: 'morning_fasted',
           split_preset: 'upper_lower_4day',
+          weighin_day_of_week: 0,
           targets: { calories: 2050, protein_g: 155, carbs_g: 195, fat_g: 65, caffeine_cap_mg: 400, water_target_oz: 84 },
           baseline_lifts: [],
           baseline_cardio: { zone2_speed: 5.5, zone2_incline_pct: 1.5, sprint_speed: 9.5, sprint_incline_pct: 1.0 }
