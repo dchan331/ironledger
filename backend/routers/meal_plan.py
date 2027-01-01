@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
+import base64
 from datetime import date, datetime, timezone
 import sqlite3
 from typing import Any, Literal, Optional
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from backend.config import Settings, get_settings
 from backend.db import db_session
+from backend.llm import scan_nutrition_label, scale_label_by_servings
 from backend.routers.accountability import WEEKDAY_NAMES
 
 router = APIRouter(prefix="/api/meal-plan", tags=["meal_plan"])
+nutrition_router = APIRouter(prefix="/api/nutrition", tags=["nutrition"])
 
 MealSlot = Literal[
     "pre_workout",
@@ -48,6 +52,11 @@ class LogMealPlanRequest(BaseModel):
 
 class ReminderDayRequest(BaseModel):
     day_of_week: int = Field(..., ge=0, le=6)
+
+
+class ScanLabelRequest(BaseModel):
+    image_base64: str = Field(..., min_length=16)
+    servings: float = Field(1.0, ge=0.1, le=20.0)
 
 
 def get_meal_plan_day_of_week(conn: sqlite3.Connection) -> int:
@@ -273,4 +282,38 @@ def set_meal_plan_day(
         "ok": True,
         "meal_plan_day_of_week": req.day_of_week,
         "meal_plan_day_name": WEEKDAY_NAMES[req.day_of_week],
+    }
+
+
+@nutrition_router.post("/scan-label")
+async def scan_label_endpoint(
+    req: ScanLabelRequest,
+    settings: Settings = Depends(get_settings),
+) -> dict[str, Any]:
+    """Decode a Nutrition Facts photo (base64 or data URI) and extract macros via local vision Ollama."""
+    raw_b64 = req.image_base64.strip()
+    if "," in raw_b64 and raw_b64.lower().startswith("data:"):
+        raw_b64 = raw_b64.split(",", 1)[1]
+    try:
+        image_bytes = base64.b64decode(raw_b64, validate=True)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Invalid base64 image payload.") from exc
+
+    if len(image_bytes) < 8:
+        raise HTTPException(status_code=400, detail="Image payload is too small.")
+
+    try:
+        label = await scan_nutrition_label(image_bytes, settings)
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Ollama vision model '{settings.ollama_vision_model}' unreachable at {settings.ollama_base_url}. ({exc})",
+        ) from exc
+
+    return {
+        "ok": True,
+        "label": label.model_dump(),
+        "scaled": scale_label_by_servings(label, req.servings),
+        "vision_model": settings.ollama_vision_model,
+        "mock_ollama": settings.mock_ollama,
     }
