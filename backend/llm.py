@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 from typing import Any, Literal, Optional
@@ -76,6 +77,16 @@ class CheckInExtraction(BaseModel):
     meals: list[MealLog] = Field(default_factory=list)
     skipped_items: list[SkippedItem] = Field(default_factory=list)
     recovery_notes: list[str] = Field(default_factory=list)
+
+
+class NutritionLabelExtraction(BaseModel):
+    product_name: str = "Scanned Food"
+    serving_size: str = "1 serving"
+    calories: int = Field(..., ge=0, le=5000)
+    protein_g: float = Field(0.0, ge=0.0, le=300.0)
+    carbs_g: float = Field(0.0, ge=0.0, le=500.0)
+    fat_g: float = Field(0.0, ge=0.0, le=300.0)
+    caffeine_mg: int = Field(0, ge=0, le=1000)
 
 
 _MOCK_FOOD_ESTIMATES: tuple[dict[str, Any], ...] = (
@@ -260,3 +271,69 @@ async def ask_local_coach(
         response = await client.post(url, json=payload)
         response.raise_for_status()
         return response.json()["message"]["content"].strip()
+
+
+def scale_label_by_servings(
+    label: NutritionLabelExtraction,
+    servings: float = 1.0,
+) -> dict[str, Any]:
+    """Deterministically scale extracted per-serving label macros by a serving multiplier."""
+    mult = max(0.1, min(20.0, float(servings)))
+    suffix = f" ({mult:g}x {label.serving_size})" if mult != 1.0 else f" ({label.serving_size})"
+    return {
+        "description": f"{label.product_name}{suffix}",
+        "calories": round(label.calories * mult),
+        "protein_g": round(label.protein_g * mult, 1),
+        "carbs_g": round(label.carbs_g * mult, 1),
+        "fat_g": round(label.fat_g * mult, 1),
+        "caffeine_mg": round(label.caffeine_mg * mult),
+        "servings": mult,
+    }
+
+
+async def scan_nutrition_label(
+    image_bytes: bytes,
+    settings: Settings,
+) -> NutritionLabelExtraction:
+    """Extract Nutrition Facts per-serving macros from a label photo via local vision Ollama."""
+    if settings.mock_ollama:
+        return NutritionLabelExtraction(
+            product_name="Protein Bar (Mock Scan)",
+            serving_size="1 bar (60g)",
+            calories=200,
+            protein_g=21.0,
+            carbs_g=22.0,
+            fat_g=6.0,
+            caffeine_mg=0,
+        )
+
+    b64_image = base64.b64encode(image_bytes).decode("ascii")
+    payload = {
+        "model": settings.ollama_vision_model,
+        "keep_alive": settings.ollama_keep_alive,
+        "stream": False,
+        "format": NutritionLabelExtraction.model_json_schema(),
+        "messages": [
+            {
+                "role": "system",
+                "content": (
+                    "Read the Nutrition Facts label in the photo accurately. "
+                    "Extract product_name (or 'Scanned Food' if not visible), serving_size, "
+                    "and exact per-serving calories, protein_g, carbs_g, fat_g, and caffeine_mg (0 if not listed). "
+                    "Return ONLY JSON matching the schema."
+                ),
+            },
+            {
+                "role": "user",
+                "content": "Extract the per-serving nutrition facts from this label photo.",
+                "images": [b64_image],
+            },
+        ],
+    }
+
+    url = f"{settings.ollama_base_url.rstrip('/')}/api/chat"
+    async with httpx.AsyncClient(timeout=max(settings.ollama_timeout_sec, 90)) as client:
+        response = await client.post(url, json=payload)
+        response.raise_for_status()
+        content = response.json()["message"]["content"]
+        return NutritionLabelExtraction.model_validate_json(content)

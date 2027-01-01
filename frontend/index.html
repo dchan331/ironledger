@@ -542,8 +542,29 @@
           </div>
         </div>
 
-        <!-- Nutrition Label Scanner hook (added in PR #15) -->
-        <div id="label-scanner-slot"></div>
+        <!-- Nutrition Label Photo Scanner (iPhone Camera -> Local Vision Ollama) -->
+        <div class="p-3 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold cursor-pointer">
+              <span x-text="labelScanning ? 'Scanning...' : 'Scan Nutrition Label'"></span>
+              <input type="file" accept="image/*" capture="environment" class="hidden"
+                :disabled="labelScanning" @change="scanNutritionLabel($event)" />
+            </label>
+            <div class="flex items-center gap-1 text-[11px]">
+              <span class="text-slate-400">Servings:</span>
+              <select x-model.number="labelServings" @change="applyLabelServings()"
+                class="rounded bg-slate-900 border border-slate-700 px-1.5 py-1">
+                <option value="0.5">0.5x</option>
+                <option value="1">1x</option>
+                <option value="1.5">1.5x</option>
+                <option value="2">2x</option>
+              </select>
+            </div>
+          </div>
+          <template x-if="labelError">
+            <div class="text-[11px] text-rose-400" x-text="labelError"></div>
+          </template>
+        </div>
 
         <div class="grid grid-cols-2 gap-2 text-xs">
           <select x-model="mealForm.slot" class="rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2">
@@ -831,6 +852,10 @@
         mealPlanFeedback: '',
         mealFormMode: 'plan',
         mealForm: { slot: 'lunch', description: '', calories: null, protein_g: 0, carbs_g: 0, fat_g: 0, caffeine_mg: 0 },
+        labelScanning: false,
+        labelServings: 1,
+        lastScannedLabel: null,
+        labelError: '',
         restTimer: { remaining: 0, intervalId: null },
         todayData: {
           checklist: [],
@@ -926,8 +951,49 @@
           if (res.ok) {
             this.mealPlanFeedback = this.mealFormMode === 'plan' ? 'Saved to Meal Plan!' : 'Logged extra item to Today!';
             this.mealForm = { slot: this.mealForm.slot, description: '', calories: null, protein_g: 0, carbs_g: 0, fat_g: 0, caffeine_mg: 0 };
+            this.lastScannedLabel = null;
             await Promise.all([this.loadMealPlan(), this.loadToday()]);
           }
+        },
+        async scanNutritionLabel(event) {
+          const file = event.target.files?.[0];
+          if (!file) return;
+          this.labelScanning = true;
+          this.labelError = '';
+          try {
+            const dataUrl = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(reader.result);
+              reader.onerror = () => reject(new Error('Could not read photo.'));
+              reader.readAsDataURL(file);
+            });
+            const res = await fetch('/api/nutrition/scan-label', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ image_base64: dataUrl, servings: this.labelServings })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || 'Scan failed.');
+            this.lastScannedLabel = data.label;
+            this.applyLabelServings();
+            this.mealPlanFeedback = `Scanned ${data.label.product_name} — review & save!`;
+          } catch (e) {
+            this.labelError = e.message;
+          } finally {
+            this.labelScanning = false;
+            event.target.value = '';
+          }
+        },
+        applyLabelServings() {
+          if (!this.lastScannedLabel) return;
+          const m = Number(this.labelServings) || 1;
+          const l = this.lastScannedLabel;
+          this.mealForm.description = `${l.product_name} (${m === 1 ? l.serving_size : m + 'x ' + l.serving_size})`;
+          this.mealForm.calories = Math.round(l.calories * m);
+          this.mealForm.protein_g = Number((l.protein_g * m).toFixed(1));
+          this.mealForm.carbs_g = Number((l.carbs_g * m).toFixed(1));
+          this.mealForm.fat_g = Number((l.fat_g * m).toFixed(1));
+          this.mealForm.caffeine_mg = Math.round((l.caffeine_mg || 0) * m);
         },
         async loadTrendsAndAccountability() {
           const [tRes, aRes] = await Promise.all([

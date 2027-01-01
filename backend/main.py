@@ -14,7 +14,7 @@ from backend.db import init_schema
 from backend.routers.accountability import router as accountability_router
 from backend.routers.cardio import router as cardio_router
 from backend.routers.checkin import router as checkin_router
-from backend.routers.meal_plan import router as meal_plan_router
+from backend.routers.meal_plan import nutrition_router, router as meal_plan_router
 from backend.routers.setup import router as setup_router
 from backend.routers.trends import router as trends_router
 from backend.routers.workouts import router as workouts_router
@@ -72,6 +72,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(cardio_router)
     app.include_router(checkin_router)
     app.include_router(meal_plan_router)
+    app.include_router(nutrition_router)
     app.include_router(trends_router)
 
     @app.get("/manifest.json")
