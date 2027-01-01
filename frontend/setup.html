@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>IronLedger — First-Run Setup</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased">
+  <div x-data="setupWizard()" x-init="init()" class="max-w-lg mx-auto px-4 py-6 pb-20">
+    <!-- Header -->
+    <div class="mb-6">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-semibold uppercase tracking-widest text-emerald-400">IronLedger</span>
+        <span class="text-xs text-slate-400" x-text="`Step ${step} of 5`"></span>
+      </div>
+      <h1 class="text-2xl font-bold mt-1">Personalize Your Ledger</h1>
+      <div class="w-full bg-slate-800 h-1.5 rounded-full mt-3 overflow-hidden">
+        <div class="bg-emerald-500 h-full transition-all duration-300" :style="`width: ${(step / 5) * 100}%`"></div>
+      </div>
+    </div>
+
+    <template x-if="error">
+      <div class="mb-4 p-3 rounded-xl bg-rose-950/70 border border-rose-700 text-rose-200 text-sm" x-text="error"></div>
+    </template>
+
+    <!-- STEP 1: Profile & Biometrics -->
+    <section x-show="step === 1" class="space-y-4 bg-slate-900 border border-slate-800 rounded-2xl p-5">
+      <h2 class="text-lg font-semibold">1. Profile & Biometrics</h2>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-400 mb-1">Display Name (optional)</label>
+          <input type="text" x-model="form.display_name" placeholder="Alex"
+            class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Units</label>
+          <select x-model="form.unit_system" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm">
+            <option value="imperial">lbs / mi / mph</option>
+            <option value="metric">kg / km / km/h</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Sex (BMR formula)</label>
+          <select x-model="form.sex" @change="recalculate()" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm">
+            <option value="male">Male</option>
+            <option value="female">Female</option>
+            <option value="unspecified">Prefer not to say</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Age</label>
+          <input type="number" x-model.number="form.age" @change="recalculate()" min="13" max="100"
+            class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+        </div>
+
+        <template x-if="form.unit_system === 'imperial'">
+          <div class="flex gap-2">
+            <div class="flex-1">
+              <label class="block text-xs text-slate-400 mb-1">Height (ft)</label>
+              <input type="number" x-model.number="heightFt" @change="syncHeightFromImperial()" min="3" max="7"
+                class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+            </div>
+            <div class="flex-1">
+              <label class="block text-xs text-slate-400 mb-1">(in)</label>
+              <input type="number" x-model.number="heightIn" @change="syncHeightFromImperial()" min="0" max="11"
+                class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+            </div>
+          </div>
+        </template>
+
+        <template x-if="form.unit_system === 'metric'">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Height (cm)</label>
+            <input type="number" x-model.number="form.height_cm" @change="recalculate()" step="0.5"
+              class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+          </div>
+        </template>
+
+        <div>
+          <label class="block text-xs text-slate-400 mb-1" x-text="`Current Weight (${weightUnit})`"></label>
+          <input type="number" x-model.number="displayWeight" @change="syncWeight()" step="0.5"
+            class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-400 mb-1" x-text="`Goal Weight (${weightUnit}, opt)`"></label>
+          <input type="number" x-model.number="displayGoalWeight" @change="syncWeight()" step="0.5"
+            class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm" />
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Activity Level</label>
+          <select x-model="form.activity_level" @change="recalculate()" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm">
+            <option value="sedentary">Sedentary</option>
+            <option value="lightly_active">Lightly Active</option>
+            <option value="moderately_active">Moderately Active</option>
+            <option value="very_active">Very Active</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Goal</label>
+          <select x-model="form.goal_type" @change="recalculate()" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm">
+            <option value="cut">Cut</option>
+            <option value="maintain">Maintain</option>
+            <option value="lean_bulk">Lean Bulk</option>
+            <option value="custom">Custom</option>
+          </select>
+        </div>
+
+        <div class="col-span-2">
+          <label class="block text-xs text-slate-400 mb-1">Training Timing</label>
+          <select x-model="form.training_timing" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm">
+            <option value="morning_fasted">Morning Fasted</option>
+            <option value="fed_later">Fed / Later in Day</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Deterministic Mifflin-St Jeor Targets -->
+      <div class="pt-3 border-t border-slate-800 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-emerald-400" x-text="`Mifflin-St Jeor: BMR ${computed.bmr} · TDEE ${computed.tdee}`"></span>
+          <button type="button" @click="recalculate()" class="text-xs text-slate-300 underline">Recalculate</button>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="block text-[11px] text-slate-400">Calories</label>
+            <input type="number" x-model.number="form.targets.calories" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400">Protein (g)</label>
+            <input type="number" x-model.number="form.targets.protein_g" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400">Carbs (g)</label>
+            <input type="number" x-model.number="form.targets.carbs_g" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400">Fats (g)</label>
+            <input type="number" x-model.number="form.targets.fat_g" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400">Caffeine (mg)</label>
+            <input type="number" x-model.number="form.targets.caffeine_cap_mg" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400">Water (oz)</label>
+            <input type="number" x-model.number="form.targets.water_target_oz" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-sm" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 2: Workout Split -->
+    <section x-show="step === 2" class="space-y-3 bg-slate-900 border border-slate-800 rounded-2xl p-5">
+      <h2 class="text-lg font-semibold">2. Choose Your Workout Split</h2>
+      <p class="text-xs text-slate-400">Editable anytime later from the Workout tab.</p>
+      <div class="space-y-2.5">
+        <template x-for="split in presets.splits" :key="split.key">
+          <button type="button" @click="selectSplit(split.key)"
+            :class="form.split_preset === split.key ? 'border-emerald-500 bg-emerald-950/30' : 'border-slate-800 bg-slate-950/60'"
+            class="w-full text-left p-3.5 rounded-xl border transition">
+            <div class="font-medium text-sm" x-text="split.name"></div>
+            <div class="text-xs text-slate-400 mt-0.5" x-text="split.description"></div>
+          </button>
+        </template>
+      </div>
+    </section>
+
+    <!-- STEP 3: Baseline Lifts & Cardio -->
+    <section x-show="step === 3" class="space-y-4 bg-slate-900 border border-slate-800 rounded-2xl p-5">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-semibold">3. Baseline Lifts & Cardio</h2>
+        <span class="text-xs text-slate-400">Optional / Skippable</span>
+      </div>
+      <p class="text-xs text-slate-400">Seed current working weights so Day 1 never starts at 0.</p>
+
+      <div class="space-y-2.5">
+        <template x-for="(lift, i) in form.baseline_lifts" :key="lift.exercise_name">
+          <div class="flex items-center gap-2 bg-slate-950/60 border border-slate-800 rounded-xl p-2.5">
+            <div class="flex-1 text-xs font-medium" x-text="lift.exercise_name"></div>
+            <button type="button" @click="lift.is_bodyweight = !lift.is_bodyweight"
+              :class="lift.is_bodyweight ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300'"
+              class="px-2 py-1 rounded-lg text-xs font-semibold">BW</button>
+            <input type="number" x-show="!lift.is_bodyweight" x-model.number="lift.working_weight_lbs"
+              placeholder="lbs" class="w-20 rounded-lg bg-slate-900 border border-slate-700 px-2 py-1 text-xs text-right" />
+            <input type="number" x-model.number="lift.working_reps"
+              placeholder="reps" class="w-14 rounded-lg bg-slate-900 border border-slate-700 px-2 py-1 text-xs text-right" />
+          </div>
+        </template>
+      </div>
+
+      <div class="pt-3 border-t border-slate-800">
+        <div class="text-xs font-semibold text-slate-300 mb-2">Treadmill Defaults (Optional)</div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-[11px] text-slate-400">Zone 2 Speed (mph)</label>
+            <input type="number" step="0.1" x-model.number="form.baseline_cardio.zone2_speed" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400">Zone 2 Incline (%)</label>
+            <input type="number" step="0.5" x-model.number="form.baseline_cardio.zone2_incline_pct" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400">Sprint Speed (mph)</label>
+            <input type="number" step="0.1" x-model.number="form.baseline_cardio.sprint_speed" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400">Sprint Incline (%)</label>
+            <input type="number" step="0.5" x-model.number="form.baseline_cardio.sprint_incline_pct" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-sm" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 4: Checklist & Staple Foods -->
+    <section x-show="step === 4" class="space-y-4 bg-slate-900 border border-slate-800 rounded-2xl p-5">
+      <h2 class="text-lg font-semibold">4. Daily Checklist & Staple Foods</h2>
+      <div>
+        <div class="text-xs font-semibold text-slate-300 mb-2">Daily Accountability Checklist</div>
+        <div class="space-y-1.5">
+          <template x-for="item in checklistOptions" :key="item.item_key">
+            <label class="flex items-center gap-2.5 p-2 rounded-xl bg-slate-950/60 border border-slate-800 text-sm cursor-pointer">
+              <input type="checkbox" x-model="item.selected" class="accent-emerald-500 w-4 h-4" />
+              <span x-text="item.item_label"></span>
+            </label>
+          </template>
+        </div>
+      </div>
+
+      <div class="pt-2 border-t border-slate-800">
+        <div class="text-xs font-semibold text-slate-300 mb-2">Starter Food Memory (known_items)</div>
+        <div class="space-y-1.5 max-h-48 overflow-y-auto">
+          <template x-for="food in foodOptions" :key="food.name">
+            <label class="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-950/60 border border-slate-800 text-xs cursor-pointer">
+              <div class="flex items-center gap-2">
+                <input type="checkbox" x-model="food.selected" class="accent-emerald-500 w-4 h-4" />
+                <span class="font-medium" x-text="`${food.name} (${food.serving_desc})`"></span>
+              </div>
+              <span class="text-slate-400" x-text="`${food.calories} kcal · ${food.protein_g}g P`"></span>
+            </label>
+          </template>
+        </div>
+      </div>
+    </section>
+
+    <!-- STEP 5: AI Check & Finish -->
+    <section x-show="step === 5" class="space-y-4 bg-slate-900 border border-slate-800 rounded-2xl p-5">
+      <h2 class="text-lg font-semibold">5. Local AI Check (Ollama)</h2>
+      <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2 text-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-slate-400">Configured Model</span>
+          <span class="font-mono text-emerald-400" x-text="aiStatus.ollama_model || 'qwen3.5:3b'"></span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-slate-400">Ollama Reachable</span>
+          <span :class="aiStatus.ollama_reachable ? 'text-emerald-400' : 'text-amber-400'"
+            x-text="aiStatus.ollama_reachable ? 'Connected' : (aiStatus.mock_ollama ? 'Mock Mode Active' : 'Offline (Manual/Mock OK)')"></span>
+        </div>
+      </div>
+      <p class="text-xs text-slate-400">
+        All fitness math, checklists, lifting logs, cardio metrics, and weight trends work 100% locally without Ollama. You can connect Ollama anytime via <code class="text-slate-200">.env</code>.
+      </p>
+    </section>
+
+    <!-- Navigation -->
+    <div class="flex items-center justify-between mt-6 gap-3">
+      <button type="button" x-show="step > 1" @click="step--"
+        class="px-4 py-2.5 rounded-xl bg-slate-800 text-slate-200 text-sm font-medium">Back</button>
+      <div class="flex-1"></div>
+      <button type="button" x-show="step < 5" @click="step++"
+        class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-semibold">Next</button>
+      <button type="button" x-show="step === 5" @click="finish()" :disabled="saving"
+        class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-semibold disabled:opacity-50"
+        x-text="saving ? 'Saving...' : 'Finish Setup'"></button>
+    </div>
+  </div>
+
+  <script>
+    function setupWizard() {
+      return {
+        step: 1,
+        saving: false,
+        error: '',
+        heightFt: 5,
+        heightIn: 9,
+        displayWeight: 172,
+        displayGoalWeight: 165,
+        presets: { splits: [], foods: [], checklist: [] },
+        checklistOptions: [],
+        foodOptions: [],
+        aiStatus: {},
+        computed: { bmr: 1740, tdee: 2697 },
+        form: {
+          display_name: '',
+          sex: 'male',
+          age: 30,
+          height_cm: 175.26,
+          start_weight_lbs: 172,
+          goal_weight_lbs: 165,
+          activity_level: 'moderately_active',
+          unit_system: 'imperial',
+          goal_type: 'cut',
+          training_timing: 'morning_fasted',
+          split_preset: 'upper_lower_4day',
+          targets: { calories: 2050, protein_g: 155, carbs_g: 195, fat_g: 65, caffeine_cap_mg: 400, water_target_oz: 84 },
+          baseline_lifts: [],
+          baseline_cardio: { zone2_speed: 5.5, zone2_incline_pct: 1.5, sprint_speed: 9.5, sprint_incline_pct: 1.0 }
+        },
+        get weightUnit() {
+          return this.form.unit_system === 'metric' ? 'kg' : 'lbs';
+        },
+        async init() {
+          const [presetsRes, statusRes] = await Promise.all([
+            fetch('/api/setup/presets'),
+            fetch('/api/setup/status')
+          ]);
+          this.presets = await presetsRes.json();
+          this.aiStatus = await statusRes.json();
+          this.checklistOptions = this.presets.checklist.map(c => ({ ...c, selected: true }));
+          this.foodOptions = this.presets.foods.map(f => ({ ...f, selected: true }));
+          this.selectSplit(this.form.split_preset);
+          await this.recalculate();
+        },
+        syncHeightFromImperial() {
+          this.form.height_cm = Number((((this.heightFt * 12) + this.heightIn) * 2.54).toFixed(2));
+          this.recalculate();
+        },
+        syncWeight() {
+          const factor = this.form.unit_system === 'metric' ? 2.20462 : 1;
+          this.form.start_weight_lbs = Number((this.displayWeight * factor).toFixed(1));
+          this.form.goal_weight_lbs = this.displayGoalWeight ? Number((this.displayGoalWeight * factor).toFixed(1)) : null;
+          this.recalculate();
+        },
+        selectSplit(key) {
+          this.form.split_preset = key;
+          const split = this.presets.splits.find(s => s.key === key);
+          const seen = new Set();
+          const compounds = [];
+          if (split) {
+            for (const day of split.days) {
+              for (const ex of (day.exercises || []).slice(0, 2)) {
+                if (!seen.has(ex.exercise_name)) {
+                  seen.add(ex.exercise_name);
+                  compounds.push({
+                    exercise_name: ex.exercise_name,
+                    working_weight_lbs: ex.is_bodyweight ? null : 135,
+                    working_reps: 8,
+                    is_bodyweight: Boolean(ex.is_bodyweight)
+                  });
+                }
+              }
+            }
+          }
+          this.form.baseline_lifts = compounds;
+        },
+        async recalculate() {
+          try {
+            const res = await fetch('/api/setup/calculate-targets', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                sex: this.form.sex,
+                age: this.form.age,
+                height_cm: this.form.height_cm,
+                weight_lbs: this.form.start_weight_lbs,
+                activity_level: this.form.activity_level,
+                goal_type: this.form.goal_type
+              })
+            });
+            if (!res.ok) return;
+            const data = await res.json();
+            this.computed = { bmr: data.bmr, tdee: data.tdee };
+            this.form.targets = {
+              calories: data.calories,
+              protein_g: data.protein_g,
+              carbs_g: data.carbs_g,
+              fat_g: data.fat_g,
+              caffeine_cap_mg: data.caffeine_cap_mg,
+              water_target_oz: data.water_target_oz
+            };
+          } catch (e) {}
+        },
+        async finish() {
+          this.saving = true;
+          this.error = '';
+          try {
+            const payload = {
+              ...this.form,
+              checklist_items: this.checklistOptions.filter(c => c.selected).map(({ selected, ...rest }) => rest),
+              known_items: this.foodOptions.filter(f => f.selected).map(({ selected, ...rest }) => rest)
+            };
+            const res = await fetch('/api/setup/initialize', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+            if (!res.ok) {
+              const err = await res.json();
+              throw new Error(err.detail || 'Failed to save setup.');
+            }
+            window.location.href = '/';
+          } catch (e) {
+            this.error = e.message;
+          } finally {
+            this.saving = false;
+          }
+        }
+      };
+    }
+  </script>
+</body>
+</html>
