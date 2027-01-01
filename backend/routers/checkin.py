@@ -46,14 +46,10 @@ async def parse_checkin(
             (target_iso, now_iso, req.raw_text.strip()),
         )
         journal_entry_id = cur.lastrowid
-        known_items = [
-            dict(r)
-            for r in conn.execute("SELECT * FROM known_items ORDER BY name ASC").fetchall()
-        ]
 
     # 2. Extract structured draft via Ollama (or mock mode)
     try:
-        draft = await parse_checkin_text(req.raw_text.strip(), known_items, settings)
+        draft = await parse_checkin_text(req.raw_text.strip(), settings)
     except httpx.HTTPError as exc:
         raise HTTPException(
             status_code=503,

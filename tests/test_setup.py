@@ -89,7 +89,7 @@ def test_cli_init_config_demo_and_reset(tmp_path: Path) -> None:
     assert init_db_cli(["--db-path", db_file, "--config", str(example_cfg)]) == 0
     with db_session(db_file) as conn:
         assert conn.execute("SELECT COUNT(*) FROM workout_templates").fetchone()[0] == 7
-        assert conn.execute("SELECT COUNT(*) FROM known_items").fetchone()[0] == 8
+        assert conn.execute("SELECT COUNT(*) FROM daily_checklist_items").fetchone()[0] == 6
 
     assert init_db_cli(["--db-path", db_file, "--demo"]) == 0
     with db_session(db_file) as conn:

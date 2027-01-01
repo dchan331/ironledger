@@ -78,7 +78,18 @@ class CheckInExtraction(BaseModel):
     recovery_notes: list[str] = Field(default_factory=list)
 
 
-def mock_extract_checkin(raw_text: str, known_items: list[dict[str, Any]]) -> CheckInExtraction:
+_MOCK_FOOD_ESTIMATES: tuple[dict[str, Any], ...] = (
+    {"name": "Celsius", "tokens": ("celsius",), "calories": 10, "protein_g": 0, "carbs_g": 0, "fat_g": 0, "caffeine_mg": 200, "meal_type": "pre_workout"},
+    {"name": "Black coffee", "tokens": ("coffee", "aeropress", "espresso"), "calories": 5, "protein_g": 0, "carbs_g": 0, "fat_g": 0, "caffeine_mg": 95, "meal_type": "pre_workout"},
+    {"name": "Protein shake", "tokens": ("protein shake", "whey"), "calories": 120, "protein_g": 25, "carbs_g": 3, "fat_g": 1, "caffeine_mg": 0, "meal_type": "post_workout"},
+    {"name": "Banana", "tokens": ("banana",), "calories": 100, "protein_g": 1, "carbs_g": 27, "fat_g": 0, "caffeine_mg": 0, "meal_type": "breakfast"},
+    {"name": "Whole egg", "tokens": ("whole egg", "egg"), "calories": 70, "protein_g": 6, "carbs_g": 0, "fat_g": 5, "caffeine_mg": 0, "meal_type": "breakfast"},
+    {"name": "Toast", "tokens": ("toast",), "calories": 120, "protein_g": 4, "carbs_g": 23, "fat_g": 1, "caffeine_mg": 0, "meal_type": "breakfast"},
+    {"name": "Greek yogurt", "tokens": ("greek yogurt", "yogurt"), "calories": 110, "protein_g": 17, "carbs_g": 6, "fat_g": 2, "caffeine_mg": 0, "meal_type": "breakfast"},
+)
+
+
+def mock_extract_checkin(raw_text: str) -> CheckInExtraction:
     """Deterministic zero-LLM parser used when MOCK_OLLAMA=true."""
     lower = raw_text.lower()
     extraction = CheckInExtraction()
@@ -97,40 +108,23 @@ def mock_extract_checkin(raw_text: str, known_items: list[dict[str, Any]]) -> Ch
     if water_match:
         extraction.water_oz = int(water_match.group(1))
 
-    # Match user's known_items (food memory) with optional leading quantity
-    for item in known_items:
-        name_lower = item["name"].lower()
-        tokens = [name_lower]
-        if name_lower == "whole egg":
-            tokens.append("egg")
-        elif name_lower == "aeropress black coffee":
-            tokens.append("coffee")
-        elif name_lower == "plain greek yogurt":
-            tokens.append("greek yogurt")
-
-        matched_token = next((tok for tok in tokens if tok in lower), None)
+    # Estimate common items in mock mode
+    for item in _MOCK_FOOD_ESTIMATES:
+        matched_token = next((tok for tok in item["tokens"] if tok in lower), None)
         if not matched_token:
             continue
 
         qty_match = re.search(rf"(\d+)\s+(?:x\s+)?(?:whole\s+)?{re.escape(matched_token)}s?", lower)
         qty = int(qty_match.group(1)) if qty_match else 1
-        meal_type: Literal["pre_workout", "post_workout", "breakfast", "lunch", "dinner", "snack"] = "snack"
-        if item.get("caffeine_mg", 0) > 0:
-            meal_type = "pre_workout"
-        elif "shake" in name_lower:
-            meal_type = "post_workout"
-        elif any(k in name_lower for k in ("egg", "toast", "yogurt", "banana")):
-            meal_type = "breakfast"
-
         extraction.meals.append(
             MealLog(
                 description=f"{qty}x {item['name']}" if qty > 1 else item["name"],
-                meal_type=meal_type,
+                meal_type=item["meal_type"],
                 est_calories=int(round(item["calories"] * qty)),
                 est_protein_g=int(round(item["protein_g"] * qty)),
                 est_carbs_g=int(round(item["carbs_g"] * qty)),
                 est_fat_g=int(round(item["fat_g"] * qty)),
-                caffeine_mg=int(round(item.get("caffeine_mg", 0) * qty)),
+                caffeine_mg=int(round(item["caffeine_mg"] * qty)),
             )
         )
 
@@ -192,20 +186,17 @@ def mock_extract_checkin(raw_text: str, known_items: list[dict[str, Any]]) -> Ch
 
 async def parse_checkin_text(
     raw_text: str,
-    known_items: list[dict[str, Any]],
     settings: Settings,
 ) -> CheckInExtraction:
     """Parse a natural-language check-in via local Ollama structured outputs or mock mode."""
     if settings.mock_ollama:
-        return mock_extract_checkin(raw_text, known_items)
+        return mock_extract_checkin(raw_text)
 
-    known_summary = json.dumps(known_items, ensure_ascii=False)
     system_prompt = (
         "You are a precise fitness & nutrition log parser. "
-        "Extract weigh-in, water intake, workouts, per-exercise sets, cardio sessions, meals, "
+        "Extract weigh-in, water intake, workouts, per-exercise sets, cardio sessions, meals "
+        "(with realistic calorie, protein, carb, fat, and caffeine estimates), "
         "skipped items (with category and reason), and recovery notes from the user's check-in. "
-        "Whenever a food matches the user's known_items list below, use those exact macro and caffeine values:\n"
-        f"{known_summary}\n"
         "Return ONLY JSON matching the requested schema. Do not invent facts not in the check-in."
     )
 

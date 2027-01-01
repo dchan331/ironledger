@@ -220,9 +220,9 @@
       </div>
     </section>
 
-    <!-- STEP 4: Checklist & Staple Foods -->
+    <!-- STEP 4: Checklist & Weekly Weigh-In Day -->
     <section x-show="step === 4" class="space-y-4 bg-slate-900 border border-slate-800 rounded-2xl p-5">
-      <h2 class="text-lg font-semibold">4. Daily Checklist & Staple Foods</h2>
+      <h2 class="text-lg font-semibold">4. Daily Checklist & Weigh-In Day</h2>
       <div>
         <div class="text-xs font-semibold text-slate-300 mb-2">Daily Accountability Checklist</div>
         <div class="space-y-1.5">
@@ -247,21 +247,6 @@
           <option value="5">Saturday</option>
           <option value="6">Sunday</option>
         </select>
-      </div>
-
-      <div class="pt-2 border-t border-slate-800">
-        <div class="text-xs font-semibold text-slate-300 mb-2">Starter Food Memory (known_items)</div>
-        <div class="space-y-1.5 max-h-48 overflow-y-auto">
-          <template x-for="food in foodOptions" :key="food.name">
-            <label class="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-950/60 border border-slate-800 text-xs cursor-pointer">
-              <div class="flex items-center gap-2">
-                <input type="checkbox" x-model="food.selected" class="accent-emerald-500 w-4 h-4" />
-                <span class="font-medium" x-text="`${food.name} (${food.serving_desc})`"></span>
-              </div>
-              <span class="text-slate-400" x-text="`${food.calories} kcal · ${food.protein_g}g P`"></span>
-            </label>
-          </template>
-        </div>
       </div>
     </section>
 
@@ -307,9 +292,8 @@
         heightIn: 9,
         displayWeight: 172,
         displayGoalWeight: 165,
-        presets: { splits: [], foods: [], checklist: [] },
+        presets: { splits: [], checklist: [] },
         checklistOptions: [],
-        foodOptions: [],
         aiStatus: {},
         computed: { bmr: 1740, tdee: 2697 },
         form: {
@@ -340,7 +324,6 @@
           this.presets = await presetsRes.json();
           this.aiStatus = await statusRes.json();
           this.checklistOptions = this.presets.checklist.map(c => ({ ...c, selected: true }));
-          this.foodOptions = this.presets.foods.map(f => ({ ...f, selected: true }));
           this.selectSplit(this.form.split_preset);
           await this.recalculate();
         },
@@ -409,8 +392,7 @@
           try {
             const payload = {
               ...this.form,
-              checklist_items: this.checklistOptions.filter(c => c.selected).map(({ selected, ...rest }) => rest),
-              known_items: this.foodOptions.filter(f => f.selected).map(({ selected, ...rest }) => rest)
+              checklist_items: this.checklistOptions.filter(c => c.selected).map(({ selected, ...rest }) => rest)
             };
             const res = await fetch('/api/setup/initialize', {
               method: 'POST',

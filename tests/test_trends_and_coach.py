@@ -1,4 +1,4 @@
-"""Tests for weigh-ins, 7-day rolling averages, plateau detection, known_items, and /api/ask."""
+"""Tests for weigh-ins, 7-day rolling averages, plateau detection, and /api/ask."""
 
 from datetime import date, timedelta
 from pathlib import Path
@@ -43,31 +43,12 @@ def test_rolling_7d_average_and_plateau_flag(tmp_path: Path) -> None:
         assert trends["latest_rolling_avg"] is not None
 
 
-def test_known_items_crud_and_grounded_ask_coach(tmp_path: Path) -> None:
+def test_demo_trends_and_grounded_ask_coach(tmp_path: Path) -> None:
     db_file = str(tmp_path / "coach.db")
     seed_demo_data(db_file)
     app = create_app(Settings(_env_file=None, db_path=db_file, mock_ollama=True))
 
     with TestClient(app) as client:
-        # Upsert a custom staple food
-        add = client.post(
-            "/api/known-items",
-            json={
-                "name": "Fairlife Core Power",
-                "serving_desc": "1 bottle (14 oz)",
-                "calories": 170,
-                "protein_g": 26,
-                "carbs_g": 6,
-                "fat_g": 4.5,
-                "caffeine_mg": 0,
-            },
-        )
-        assert add.status_code == 200
-        assert add.json()["item"]["protein_g"] == 26.0
-
-        items = client.get("/api/known-items").json()["items"]
-        assert any(i["name"] == "Fairlife Core Power" for i in items)
-
         # Verify demo trends are downward (not plateaued)
         trends = client.get("/api/trends?days=30").json()
         assert len(trends["points"]) == 14
