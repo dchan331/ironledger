@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from backend.config import Settings, get_settings
 from backend.db import init_schema
 from backend.routers.accountability import router as accountability_router
+from backend.routers.cardio import router as cardio_router
 from backend.routers.setup import router as setup_router
 from backend.routers.workouts import router as workouts_router
 
@@ -65,6 +66,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     app.include_router(setup_router)
     app.include_router(accountability_router)
     app.include_router(workouts_router)
+    app.include_router(cardio_router)
 
     @app.get("/manifest.json")
     async def manifest() -> FileResponse:
