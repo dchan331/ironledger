@@ -466,7 +466,7 @@ def seed_demo_data(db_path: str) -> dict[str, Any]:
                     status = "done"
                     if offset_idx in (8, 10, 11) and item["item_key"] == "morning_workout":
                         status = "skipped"
-                    elif offset_idx == 9 and item["item_key"] == "within_calories":
+                    elif offset_idx == 9 and item["item_key"] == "hit_protein":
                         status = "skipped"
 
                     conn.execute(
@@ -481,7 +481,7 @@ def seed_demo_data(db_path: str) -> dict[str, Any]:
                         reason = (
                             "Stayed up past midnight and slept through alarm"
                             if item["item_key"] == "morning_workout"
-                            else "Late team dinner pushed calories 280 kcal over cap"
+                            else "Busy travel day left protein 35g short of target"
                         )
                         conn.execute(
                             """
