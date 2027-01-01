@@ -1,0 +1,97 @@
+{
+  "key": "full_body_3day",
+  "name": "Full Body (3 Lift + 2 Cardio)",
+  "description": "3 full-body strength sessions paired with 2 cardio days and 2 rest days.",
+  "days": [
+    {
+      "day_of_week": 0,
+      "day_name": "Monday",
+      "workout_name": "Full Body A",
+      "focus": "Squat & Push",
+      "workout_type": "lift",
+      "est_duration_min": 50,
+      "exercises": [
+        { "exercise_name": "Barbell / Goblet Squat", "target_sets": 3, "target_reps": "6-8", "rest_sec": 180, "is_bodyweight": false },
+        { "exercise_name": "Flat BB/DB Bench", "target_sets": 3, "target_reps": "6-8", "rest_sec": 150, "is_bodyweight": false },
+        { "exercise_name": "Seated Cable Row", "target_sets": 3, "target_reps": "10-12", "rest_sec": 90, "is_bodyweight": false },
+        { "exercise_name": "Lateral Raises", "target_sets": 3, "target_reps": "12-15", "rest_sec": 60, "is_bodyweight": false }
+      ]
+    },
+    {
+      "day_of_week": 1,
+      "day_name": "Tuesday",
+      "workout_name": "Cardio 1: Zone 2 Run",
+      "focus": "Aerobic Base",
+      "workout_type": "cardio",
+      "est_duration_min": 35,
+      "cardio_session_type": "zone2",
+      "default_speed": 5.5,
+      "default_incline_pct": 1.5,
+      "default_duration_min": 35,
+      "notes": "Steady conversational treadmill run.",
+      "exercises": []
+    },
+    {
+      "day_of_week": 2,
+      "day_name": "Wednesday",
+      "workout_name": "Full Body B",
+      "focus": "Hinge & Pull",
+      "workout_type": "lift",
+      "est_duration_min": 50,
+      "exercises": [
+        { "exercise_name": "Romanian Deadlift (RDL)", "target_sets": 3, "target_reps": "8-10", "rest_sec": 150, "is_bodyweight": false },
+        { "exercise_name": "Seated DB OHP", "target_sets": 3, "target_reps": "8-10", "rest_sec": 120, "is_bodyweight": false },
+        { "exercise_name": "Pull-Ups / Lat Pulldown", "target_sets": 3, "target_reps": "8-10", "rest_sec": 120, "is_bodyweight": true },
+        { "exercise_name": "Hanging Leg Raises / Plank", "target_sets": 3, "target_reps": "12-15", "rest_sec": 60, "is_bodyweight": true }
+      ]
+    },
+    {
+      "day_of_week": 3,
+      "day_name": "Thursday",
+      "workout_name": "Rest / Mobility",
+      "focus": "Recovery",
+      "workout_type": "rest",
+      "est_duration_min": 20,
+      "notes": "Light walking and stretching.",
+      "exercises": []
+    },
+    {
+      "day_of_week": 4,
+      "day_name": "Friday",
+      "workout_name": "Full Body C",
+      "focus": "Deadlift & Upper",
+      "workout_type": "lift",
+      "est_duration_min": 50,
+      "exercises": [
+        { "exercise_name": "Deadlift", "target_sets": 3, "target_reps": "5-6", "rest_sec": 180, "is_bodyweight": false },
+        { "exercise_name": "Incline DB/BB Bench", "target_sets": 3, "target_reps": "8-10", "rest_sec": 120, "is_bodyweight": false },
+        { "exercise_name": "Single-Arm DB Row", "target_sets": 3, "target_reps": "8-10/side", "rest_sec": 90, "is_bodyweight": false },
+        { "exercise_name": "Incline DB Curls", "target_sets": 2, "target_reps": "10-12", "rest_sec": 60, "is_bodyweight": false }
+      ]
+    },
+    {
+      "day_of_week": 5,
+      "day_name": "Saturday",
+      "workout_name": "Cardio 2: Sprint Intervals",
+      "focus": "HIIT Conditioning",
+      "workout_type": "cardio",
+      "est_duration_min": 25,
+      "cardio_session_type": "sprints",
+      "default_speed": 9.5,
+      "default_incline_pct": 1.0,
+      "default_duration_min": 22,
+      "notes": "5m warm-up -> 6-8x (30s sprint / 90s walk) -> 5m cool-down.",
+      "exercises": []
+    },
+    {
+      "day_of_week": 6,
+      "day_name": "Sunday",
+      "workout_name": "Rest / Light Walk",
+      "focus": "Recovery",
+      "workout_type": "rest",
+      "est_duration_min": 30,
+      "notes": "Recovery day.",
+      "exercises": []
+    }
+  ]
+}
