@@ -91,6 +91,18 @@ class TelegramBotRunner:
             )
             resp.raise_for_status()
 
+    async def send_typing(self, chat_id: str | int) -> None:
+        if not self.settings.telegram_bot_token or self.settings.mock_ollama:
+            return
+        try:
+            async with httpx.AsyncClient(timeout=5) as client:
+                await client.post(
+                    f"{self.api_base}/sendChatAction",
+                    json={"chat_id": str(chat_id), "action": "typing"},
+                )
+        except Exception:
+            pass
+
     async def download_photo(self, file_id: str) -> bytes:
         async with httpx.AsyncClient(timeout=30) as client:
             info = await client.get(f"{self.api_base}/getFile", params={"file_id": file_id})
@@ -263,6 +275,12 @@ class TelegramBotRunner:
                         "SELECT * FROM meal_plan_items ORDER BY sort_order ASC, id ASC"
                     ).fetchall()
                 ]
+            if not self.settings.mock_ollama:
+                await self.send_message(
+                    chat_id,
+                    f"Drafting your meal plan with {self.settings.ollama_model} (this can take ~15-45s locally)...",
+                )
+                await self.send_typing(chat_id)
             draft_resp = await draft_or_revise_meal_plan(
                 user_message=pref,
                 targets=targets,
@@ -287,6 +305,8 @@ class TelegramBotRunner:
         if chat_id in self.meal_sessions and not text.startswith("/"):
             session = self.meal_sessions[chat_id]
             profile, targets = self._load_profile_and_targets(user_db)
+            if not self.settings.mock_ollama:
+                await self.send_typing(chat_id)
             draft_resp = await draft_or_revise_meal_plan(
                 user_message=text,
                 targets=targets,
@@ -505,8 +525,18 @@ class TelegramBotRunner:
                             self.offset = max(self.offset, int(upd["update_id"]) + 1)
                             try:
                                 await self.handle_update(upd)
-                            except Exception:
+                            except Exception as exc:
                                 logger.exception("Failed handling Telegram update %s", upd.get("update_id"))
+                                msg = upd.get("message") or upd.get("edited_message") or {}
+                                cid = msg.get("chat", {}).get("id")
+                                if cid:
+                                    try:
+                                        await self.send_message(
+                                            cid,
+                                            f"Sorry, hit an error talking to {self.settings.ollama_model}: {type(exc).__name__}: {str(exc)[:200]}",
+                                        )
+                                    except Exception:
+                                        pass
             except asyncio.CancelledError:
                 logger.info("IronLedger Telegram bot stopped.")
                 raise
